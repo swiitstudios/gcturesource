@@ -13,6 +13,12 @@ const FACULTY_ORDER = [
 let selectedDept = 'ALL';
 let currentProfile = null; // the logged-in student's profile (name + index number)
 
+// Which kind of page is this? Past-questions page sets window.PAGE_KIND before loading this file.
+const PAGE_KIND = window.PAGE_KIND || 'slides';
+const IS_PQ = PAGE_KIND === 'past_question';
+const NOUN = IS_PQ ? 'paper' : 'resource';
+const EMPTY_TEXT = IS_PQ ? 'No past questions found. Try another search.' : 'No resources found. Try another search.';
+
 // ===== Elements =====
 const grid = document.getElementById('resource-grid');
 const emptyMsg = document.getElementById('empty');
@@ -32,8 +38,14 @@ function esc(text) {
 const ALLOWED_EXT = {
   pdf:  { label: 'PDF', mime: 'application/pdf', color: '#e5503f' },
   ppt:  { label: 'PPT', mime: 'application/vnd.ms-powerpoint', color: '#d35230' },
-  pptx: { label: 'PPT', mime: 'application/vnd.openxmlformats-officedocument.presentationml.presentation', color: '#d35230' }
+  pptx: { label: 'PPT', mime: 'application/vnd.openxmlformats-officedocument.presentationml.presentation', color: '#d35230' },
+  jpg:  { label: 'IMG', mime: 'image/jpeg', color: '#2f9e6e' },
+  jpeg: { label: 'IMG', mime: 'image/jpeg', color: '#2f9e6e' },
+  png:  { label: 'IMG', mime: 'image/png', color: '#2f9e6e' }
 };
+
+// What this page accepts for upload
+const PAGE_EXTS = IS_PQ ? ['pdf', 'jpg', 'jpeg', 'png'] : ['pdf', 'ppt', 'pptx'];
 
 function getExt(name) {
   const m = /\.([a-z0-9]+)$/i.exec(name || '');
@@ -72,12 +84,14 @@ async function loadData() {
 
   const resRes = await db
     .from('resources')
-    .select('id, course_code, course_title, level, file_path, file_size, created_at, departments(name)')
+    .select('id, course_code, course_title, level, file_path, file_size, created_at, kind, exam_year, semester, exam_type, departments(name)')
     .eq('approved', true)
+    .eq('kind', PAGE_KIND)
     .order('created_at', { ascending: false });
 
   if (resRes.error) { showError(resRes.error); return; }
   allResources = resRes.data;
+  buildYearFilter();
   render();
 }
 
@@ -92,10 +106,17 @@ function showError(error) {
 function render() {
   const query = searchInput.value.toLowerCase().trim();
 
+  const levelEl = document.getElementById('filter-level');
+  const yearEl = document.getElementById('filter-year');
+  const level = levelEl ? levelEl.value : 'ALL';
+  const year = yearEl ? yearEl.value : 'ALL';
+
   const list = allResources.filter(r => {
     const matchesText = r.course_code.toLowerCase().includes(query) || r.course_title.toLowerCase().includes(query);
     const matchesDept = selectedDept === 'ALL' || r.departments.name === selectedDept;
-    return matchesText && matchesDept;
+    const matchesLevel = level === 'ALL' || String(r.level) === level;
+    const matchesYear = year === 'ALL' || String(r.exam_year) === year;
+    return matchesText && matchesDept && matchesLevel && matchesYear;
   });
 
   grid.innerHTML = list.map(r => {
@@ -104,7 +125,8 @@ function render() {
     return `
     <article class="resource-card">
       <div class="pdf-badge"><span class="pdf-icon" style="background:${t.color}">${t.label}</span> ${t.label}</div>
-      <h3>${esc(r.course_code)} - ${esc(r.course_title)}.${esc(ext)}</h3>
+      <h3>${esc(r.course_code)} - ${esc(r.course_title)}${IS_PQ ? '' : '.' + esc(ext)}</h3>
+      ${IS_PQ ? `<p class="exam-tag">${esc(r.exam_year)} • Semester ${esc(r.semester)} • ${esc(r.exam_type)}</p>` : ''}
       <p class="resource-meta">${esc(r.departments.name)} • Level ${esc(r.level)} • Uploaded ${timeAgo(r.created_at)} • ${formatSize(r.file_size)}</p>
       <div class="card-actions">
         <button class="btn btn-light" onclick="viewFile(${r.id})">View</button>
@@ -114,7 +136,7 @@ function render() {
   `;
   }).join('');
 
-  emptyMsg.textContent = 'No resources found. Try another search.';
+  emptyMsg.textContent = EMPTY_TEXT;
   emptyMsg.style.display = list.length === 0 ? 'block' : 'none';
   clearBtn.style.display = selectedDept !== 'ALL' ? 'inline' : 'none';
 
@@ -132,13 +154,13 @@ function render() {
   document.querySelectorAll('.dept-card').forEach(card => {
     const count = deptCounts[card.dataset.dept] || 0;
     card.querySelector('p').textContent =
-      count > 0 ? `${count} resource${count === 1 ? '' : 's'}` : 'Coming soon';
+      count > 0 ? `${count} ${NOUN}${count === 1 ? '' : 's'}` : 'Coming soon';
   });
 
   document.querySelectorAll('.faculty-group').forEach(group => {
     let total = 0;
     group.querySelectorAll('.dept-card').forEach(c => { total += deptCounts[c.dataset.dept] || 0; });
-    group.querySelector('.faculty-count').textContent = total > 0 ? `${total} resource${total === 1 ? '' : 's'}` : '';
+    group.querySelector('.faculty-count').textContent = total > 0 ? `${total} ${NOUN}${total === 1 ? '' : 's'}` : '';
     // Keep the faculty open when one of its programmes is selected
     if (group.querySelector('.dept-card.active')) group.open = true;
   });
@@ -184,7 +206,31 @@ function filterByDept(dept) {
 function clearFilter() {
   selectedDept = 'ALL';
   searchInput.value = '';
+  ['filter-level', 'filter-year'].forEach(id => {
+    const el = document.getElementById(id);
+    if (el) el.value = 'ALL';
+  });
   render();
+}
+
+// Past-questions page: fill the Year filter from the papers that exist
+function buildYearFilter() {
+  const el = document.getElementById('filter-year');
+  if (!el) return;
+  const keep = el.value || 'ALL';
+  const years = [...new Set(allResources.map(r => r.exam_year).filter(Boolean))].sort((a, b) => b - a);
+  el.innerHTML = '<option value="ALL">All years</option>' + years.map(y => `<option value="${y}">${y}</option>`).join('');
+  el.value = years.map(String).includes(keep) ? keep : 'ALL';
+}
+
+// Past-questions upload form: year choices (this year back to 2015)
+function buildYearOptions() {
+  const el = document.getElementById('up-year');
+  if (!el) return;
+  const now = new Date().getFullYear();
+  let html = '';
+  for (let y = now; y >= 2015; y--) html += `<option>${y}</option>`;
+  el.innerHTML = html;
 }
 
 // ===== View (opens file in a new tab, no download count) =====
@@ -219,7 +265,8 @@ async function download(id) {
   }
 
   // 2. The Worker sends the file as an attachment, so the browser saves it
-  const fileName = `${r.course_code} - ${r.course_title}.${getExt(r.file_path)}`.replace(/[\\/:*?"<>|]/g, '');
+  const label = IS_PQ ? `${r.course_code} - ${r.course_title} (${r.exam_year} ${r.exam_type})` : `${r.course_code} - ${r.course_title}`;
+  const fileName = `${label}.${getExt(r.file_path)}`.replace(/[\\/:*?"<>|]/g, '');
   const a = document.createElement('a');
   a.href = fileUrl(r.file_path, fileName);
   a.download = fileName;
@@ -338,8 +385,12 @@ async function handleUpload(event) {
 
   const file = document.getElementById('up-file').files[0];
   if (!file) return;
-  const ext = getExt(file.name);
-  if (!ALLOWED_EXT[ext] || !/\.(pdf|pptx?)$/i.test(file.name)) { showToast('Please choose a PDF or PowerPoint file.'); return; }
+  const extMatch = /\.([a-z0-9]+)$/i.exec(file.name);
+  const ext = extMatch ? extMatch[1].toLowerCase() : '';
+  if (!PAGE_EXTS.includes(ext)) {
+    showToast(IS_PQ ? 'Please choose a PDF or an image (JPG or PNG).' : 'Please choose a PDF or PowerPoint file.');
+    return;
+  }
   if (file.size > 25 * 1024 * 1024) { showToast('File is too large (max 25MB).'); return; }
 
   const deptName = document.getElementById('up-dept').value;
@@ -379,7 +430,8 @@ async function handleUpload(event) {
   }
 
   // 2. Save the details (starts as NOT approved; uploader_id is set by the database)
-  const ins = await db.from('resources').insert({
+  const row = {
+    kind: PAGE_KIND,
     department_id: dept.id,
     course_code: document.getElementById('up-code').value.trim(),
     course_title: document.getElementById('up-title').value.trim(),
@@ -388,7 +440,13 @@ async function handleUpload(event) {
     file_size: file.size,
     uploader_name: currentProfile ? currentProfile.full_name : null,
     approved: false
-  });
+  };
+  if (IS_PQ) {
+    row.exam_year = Number(document.getElementById('up-year').value);
+    row.semester = Number(document.getElementById('up-sem').value);
+    row.exam_type = document.getElementById('up-etype').value;
+  }
+  const ins = await db.from('resources').insert(row);
 
   resetSubmit(submitBtn);
 
@@ -427,6 +485,7 @@ db.auth.onAuthStateChange(function (event, session) {
 });
 
 async function init() {
+  buildYearOptions();
   loadData();
   const { data } = await db.auth.getSession();
   updateAuthUI(data.session);
