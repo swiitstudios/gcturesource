@@ -271,7 +271,7 @@
 
         async function load() {
             const res = await db.from('resources')
-                .select('id, course_code, course_title, level, file_path, file_size, uploader_name, approved, downloads_count, created_at, departments(name)')
+                .select('id, course_code, course_title, level, file_path, file_size, uploader_name, approved, downloads_count, created_at, kind, exam_year, semester, exam_type, departments(name)')
                 .order('created_at', { ascending: false });
             if (res.error) { console.error(res.error); toast('Could not load. Are you an admin?'); return; }
             rows = res.data;
@@ -306,6 +306,9 @@
         <div class="card">
           <h3>${esc(r.course_code)} - ${esc(r.course_title)}</h3>
           <p class="meta">
+            ${r.kind === 'past_question'
+                        ? '<strong>Past question</strong> • ' + esc(r.exam_year) + ' • Semester ' + esc(r.semester) + ' • ' + esc(r.exam_type) + '<br>'
+                        : '<strong>Slides</strong><br>'}
             ${esc(r.departments ? r.departments.name : '')} • Level ${esc(r.level)} • ${size(r.file_size)}<br>
             By ${esc(r.uploader_name || 'unknown')} • ${when(r.created_at)}<br>
             <span class="dl-badge">📥 ${dlCount} download${dlCount === 1 ? '' : 's'}</span>
