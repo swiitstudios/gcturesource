@@ -300,7 +300,7 @@
             }
 
             box.innerHTML = list.map(r => {
-                const link = r.file_path ? db.storage.from('resources').getPublicUrl(r.file_path).data.publicUrl : null;
+                const link = r.file_path ? fileUrl(r.file_path) : null;
                 const dlCount = r.downloads_count || 0;
                 return `
         <div class="card">
@@ -334,8 +334,16 @@
             btn.disabled = true;
 
             if (r.file_path) {
-                const f = await db.storage.from('resources').remove([r.file_path]);
-                if (f.error) { console.error(f.error); toast('Could not delete the file.'); btn.disabled = false; return; }
+                const { data: sd } = await db.auth.getSession();
+                let ok = false;
+                try {
+                    const f = await fetch(FILES_URL + '/f/' + encodeURIComponent(r.file_path), {
+                        method: 'DELETE',
+                        headers: { Authorization: 'Bearer ' + sd.session.access_token }
+                    });
+                    ok = f.ok;
+                } catch (e) { console.error(e); }
+                if (!ok) { toast('Could not delete the file.'); btn.disabled = false; return; }
             }
             const res = await db.from('resources').delete().eq('id', id);
             if (res.error) { console.error(res.error); toast('Delete failed.'); btn.disabled = false; return; }

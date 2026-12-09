@@ -1,0 +1,53 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Move files - GCTU Resource</title>
+  <style>
+    body { font-family: system-ui, sans-serif; padding: 24px; max-width: 520px; margin: auto; }
+    button { padding: 14px 20px; font-size: 1rem; border: 0; border-radius: 10px; background: #0a4fc4; color: #fff; width: 100%; }
+    button:disabled { opacity: .5; }
+    pre { white-space: pre-wrap; background: #f1f3f8; padding: 12px; border-radius: 10px; }
+  </style>
+</head>
+<body>
+  <h2>Move files to Cloudflare</h2>
+  <p>Sign in on the admin page first, then come back here and tap Start. Keep this page open until it says finished.</p>
+  <button id="go" onclick="run()">Start</button>
+  <pre id="log">Ready.</pre>
+
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.0/dist/umd/supabase.js"></script>
+  <script src="../js/config.js"></script>
+  <script>
+    const db = supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+    const log = (t) => { document.getElementById('log').textContent += '\n' + t; };
+
+    async function run() {
+      const btn = document.getElementById('go');
+      btn.disabled = true;
+      const { data } = await db.auth.getSession();
+      if (!data.session) { log('Not signed in. Open the admin page, sign in, then try again.'); btn.disabled = false; return; }
+      const token = data.session.access_token;
+
+      let offset = 0, total = 0, failedAll = [];
+      while (true) {
+        let res;
+        try {
+          res = await fetch(FILES_URL + '/migrate?offset=' + offset, { headers: { Authorization: 'Bearer ' + token } });
+        } catch (e) { log('Network error. Tap Start again to continue.'); btn.disabled = false; return; }
+        const out = await res.json();
+        if (!res.ok) { log('Error: ' + (out.error || res.status)); btn.disabled = false; return; }
+        total = out.total;
+        failedAll = failedAll.concat(out.failed);
+        offset += out.processed;
+        log('Done ' + Math.min(offset, total) + ' of ' + total +
+            ' (copied ' + out.copied.length + ', already there ' + out.skipped.length + ', failed ' + out.failed.length + ')');
+        if (out.processed === 0 || offset >= total) break;
+      }
+      log(failedAll.length ? 'Finished, but these failed:\n' + failedAll.join('\n') : 'Finished. All files are in Cloudflare.');
+      btn.disabled = false;
+    }
+  </script>
+</body>
+</html>
