@@ -8,9 +8,12 @@ const MAX_BYTES = 25 * 1024 * 1024;
 const TYPES = {
   pdf: 'application/pdf',
   ppt: 'application/vnd.ms-powerpoint',
-  pptx: 'application/vnd.openxmlformats-officedocument.presentationml.presentation'
+  pptx: 'application/vnd.openxmlformats-officedocument.presentationml.presentation',
+  jpg: 'image/jpeg',
+  jpeg: 'image/jpeg',
+  png: 'image/png'
 };
-const KEY_RULE = /^[0-9]{10,}-[A-Za-z0-9._-]+\.(pdf|pptx?)$/i;
+const KEY_RULE = /^[0-9]{10,}-[A-Za-z0-9._-]+\.(pdf|pptx?|jpe?g|png)$/i;
 
 const CORS = {
   'Access-Control-Allow-Origin': '*',
@@ -91,7 +94,7 @@ export default {
       if (!user) return json({ error: 'Please sign in.' }, 401);
 
       const key = decodeURIComponent(path.slice(8));
-      if (!KEY_RULE.test(key)) return json({ error: 'Only PDF or PowerPoint files.' }, 400);
+      if (!KEY_RULE.test(key)) return json({ error: 'Only PDF, PowerPoint or image files.' }, 400);
 
       const size = parseInt(request.headers.get('Content-Length') || '0', 10);
       if (!size) return json({ error: 'Empty file.' }, 400);
