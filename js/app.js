@@ -194,7 +194,7 @@ function viewFile(id) {
     showToast('This file has not been uploaded yet.');
     return;
   }
-  const url = db.storage.from('resources').getPublicUrl(r.file_path).data.publicUrl;
+  const url = fileUrl(r.file_path);
   const ext = getExt(r.file_path);
   if (ext === 'ppt' || ext === 'pptx') {
     // Browsers can't show PowerPoint files, so use Microsoft's online viewer
@@ -218,12 +218,10 @@ async function download(id) {
     console.error('Could not update download count:', error);
   }
 
-  // 2. Get a URL that tells the browser to save the file instead of opening it
+  // 2. The Worker sends the file as an attachment, so the browser saves it
   const fileName = `${r.course_code} - ${r.course_title}.${getExt(r.file_path)}`.replace(/[\\/:*?"<>|]/g, '');
-  const result = db.storage.from('resources').getPublicUrl(r.file_path, { download: fileName });
-
   const a = document.createElement('a');
-  a.href = result.data.publicUrl;
+  a.href = fileUrl(r.file_path, fileName);
   a.download = fileName;
   document.body.appendChild(a);
   a.click();
@@ -350,13 +348,31 @@ async function handleUpload(event) {
   submitBtn.disabled = true;
   submitBtn.textContent = 'Uploading...';
 
-  // 1. Upload the file to storage
+  // 1. Upload the file to Cloudflare R2 (through the Worker)
   const safeName = file.name.replace(/[^a-zA-Z0-9._-]/g, '_');
   const filePath = Date.now() + '-' + safeName;
-  const up = await db.storage.from('resources').upload(filePath, file, { contentType: ALLOWED_EXT[ext].mime });
+  const { data: sessData } = await db.auth.getSession();
+  const token = sessData && sessData.session ? sessData.session.access_token : null;
+  if (!token) {
+    showToast('Please sign in again.');
+    resetSubmit(submitBtn);
+    return;
+  }
 
-  if (up.error) {
-    console.error(up.error);
+  let uploaded = false;
+  try {
+    const up = await fetch(FILES_URL + '/upload/' + encodeURIComponent(filePath), {
+      method: 'PUT',
+      headers: { Authorization: 'Bearer ' + token, 'Content-Type': ALLOWED_EXT[ext].mime },
+      body: file
+    });
+    uploaded = up.ok;
+    if (!up.ok) console.error(await up.text());
+  } catch (err) {
+    console.error(err);
+  }
+
+  if (!uploaded) {
     showToast('Upload failed. Are you signed in? Try again.');
     resetSubmit(submitBtn);
     return;
