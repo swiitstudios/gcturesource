@@ -33,6 +33,10 @@
       margin-top: 20px;
     }
 
+    .about-card.notice {
+      background: #fff8e6;
+      border-left: 5px solid #f0a500;
+    }
     .about-card h2 {
       color: var(--navy);
       font-size: 1.25rem;
@@ -160,11 +164,28 @@
   <section class="hero about-hero">
     <div class="container">
       <h1>About GCTU Resource</h1>
-      <p>Built by a GCTU student, for GCTU students.</p>
+      <p>An independent student project. Not the official university website.</p>
     </div>
   </section>
 
   <main class="about-wrap">
+
+    <section class="about-card notice" id="not-official">
+      <h2>This is not the official GCTU website</h2>
+      <p>
+        GCTU Resource is an <strong>independent student project</strong>. It is not owned, run, endorsed
+        or approved by Ghana Communication Technology University, or by any of its faculties,
+        departments or staff. Nothing on this site speaks for the university.
+      </p>
+      <p>
+        The name only tells you who the site is for: GCTU students. We do not use the university's logo
+        or official branding.
+      </p>
+      <p>
+        For official information such as timetables, results, fees and announcements, always use the
+        university's own official channels.
+      </p>
+    </section>
 
     <section class="about-card">
       <h2>Why this exists</h2>
@@ -212,11 +233,25 @@
     </section>
 
     <section class="about-card">
-      <h2>Disclaimer</h2>
+      <h2>About the materials</h2>
       <p>
-        GCTU Resource is an independent student project and is not officially affiliated with
-        Ghana Communication Technology University. All materials are shared for educational use.
-        Copyright remains with the original authors and lecturers.
+        Slides and past questions are shared by students. They are not official university
+        publications, and they may be incomplete, out of date or contain mistakes. Check with your
+        lecturer when it matters.
+      </p>
+      <p>
+        Past questions are old papers shared for practice. They do not mean a future exam will look
+        the same.
+      </p>
+      <p>
+        PDFs carry a small footer line, "GCTU Resource - gcturesource.com", added automatically by this
+        site. It does not mean the lecturer or the university approved the document.
+      </p>
+      <p>
+        Copyright stays with the original authors and lecturers. If you are an author, a lecturer or
+        the university and want something changed or taken down, email
+        <a class="link" href="mailto:hello@gcturesource.com">hello@gcturesource.com</a> and we will
+        review it and remove it if needed.
       </p>
     </section>
 
@@ -228,9 +263,12 @@
       <p><strong>Why:</strong> to keep spam and junk out, to know who shared what, and to review uploads before they
         appear.</p>
       <p><strong>Who can see it:</strong> your name and index number are never shown on the site. Only the site owner
-        can see upload details. We do not sell your data or share it with advertisers.</p>
-      <p><strong>Your data lives with:</strong> our database and file storage provider (Supabase) and Google, which
-        handles sign-in.</p>
+        and the student managers who review uploads can see upload details. We do not sell your data or share it
+        with advertisers.</p>
+      <p><strong>Links from our student managers:</strong> if you arrive through a link shared by one of our
+        managers, we save a random code on your device so we can count visits. It has no name or email attached.</p>
+      <p><strong>Your data lives with:</strong> our database provider (Supabase), Google (sign-in), and Cloudflare
+        (file storage and basic traffic statistics).</p>
       <p><strong>Removal:</strong> to delete your account data, or to have a file taken down, email
         <a class="link" href="mailto:hello@gcturesource.com">hello@gcturesource.com</a>.
       </p>
