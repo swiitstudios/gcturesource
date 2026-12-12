@@ -222,6 +222,7 @@
             <div class="tabs">
                 <button id="tab-pending" class="active" onclick="setTab('pending')">Pending (0)</button>
                 <button id="tab-approved" onclick="setTab('approved')">Approved (0)</button>
+                <button id="tab-activity" style="display:none" onclick="setTab('activity')">Activity</button>
             </div>
             <div id="list"></div>
         </div>
@@ -237,6 +238,8 @@
         const db = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
         let rows = [];
         let tab = 'pending';
+        let isSuper = false;
+        let logRows = [];
 
         function esc(t) { const d = document.createElement('div'); d.textContent = t == null ? '' : t; return d.innerHTML; }
         function size(b) { if (!b) return 'size unknown'; return b < 1048576 ? Math.round(b / 1024) + 'KB' : (b / 1048576).toFixed(1) + 'MB'; }
@@ -265,6 +268,13 @@
             const check = await db.from('admins').select('user_id').eq('user_id', data.session.user.id).maybeSingle();
             if (!check.data) { view('denied'); return; }
 
+            // Is this a super admin? (can see who approved what)
+            try {
+                const rr = await db.from('admins').select('role').eq('user_id', data.session.user.id).maybeSingle();
+                isSuper = !!(rr.data && rr.data.role === 'super');
+            } catch (e) { isSuper = false; }
+            document.getElementById('tab-activity').style.display = isSuper ? '' : 'none';
+
             await load();
             view('admin');
         }
@@ -275,6 +285,12 @@
                 .order('created_at', { ascending: false });
             if (res.error) { console.error(res.error); toast('Could not load. Are you an admin?'); return; }
             rows = res.data;
+
+            if (isSuper) {
+                const lg = await db.from('admin_log').select('*').order('created_at', { ascending: false }).limit(500);
+                logRows = lg.error ? [] : lg.data;
+                if (lg.error) console.error(lg.error);
+            }
             render();
         }
 
@@ -323,10 +339,59 @@
             await load();
         }
 
+        // ----- Activity log (super admins only) -----
+        function approvedLine(id) {
+            const hit = logRows.find(l => l.resource_id === id && l.action === 'approved');
+            return hit
+                ? '✅ Approved by <strong>' + esc(hit.admin_email || 'unknown') + '</strong> • ' + when(hit.created_at)
+                : '✅ Approved before logging started';
+        }
+
+        function renderActivity() {
+            const box = document.getElementById('list');
+            if (!logRows.length) {
+                box.innerHTML = '<div class="center">No activity yet. Approvals, rejections and deletions will show here from now on.</div>';
+                return;
+            }
+
+            const icons = { approved: '✅ Approved', rejected: '❌ Rejected', deleted: '🗑️ Deleted', unapproved: '↩️ Unapproved' };
+
+            // Totals per admin
+            const per = {};
+            logRows.forEach(l => {
+                const k = l.admin_email || 'unknown';
+                per[k] = per[k] || {};
+                per[k][l.action] = (per[k][l.action] || 0) + 1;
+            });
+            const summary = Object.keys(per).sort().map(k => {
+                const p = per[k];
+                const parts = [];
+                if (p.approved) parts.push(p.approved + ' approved');
+                if (p.rejected) parts.push(p.rejected + ' rejected');
+                if (p.deleted) parts.push(p.deleted + ' deleted');
+                if (p.unapproved) parts.push(p.unapproved + ' unapproved');
+                return '<strong>' + esc(k) + '</strong><br><span class="meta">' + parts.join(' • ') + '</span>';
+            }).join('<br><br>');
+
+            box.innerHTML =
+                '<div class="card"><h3>Totals</h3><p class="meta">' + summary + '</p>' +
+                '<p class="meta" style="margin-top:10px">Based on the latest ' + logRows.length + ' actions.</p></div>' +
+                logRows.map(l => `
+        <div class="card">
+          <h3>${icons[l.action] || esc(l.action)}</h3>
+          <p class="meta">
+            ${esc(l.course_code || '')} - ${esc(l.course_title || '')}${l.kind === 'past_question' ? ' (past question)' : ''}<br>
+            By <strong>${esc(l.admin_email || 'unknown')}</strong><br>
+            ${when(l.created_at)}${l.uploader_name ? '<br>Uploaded by ' + esc(l.uploader_name) : ''}
+          </p>
+        </div>`).join('');
+        }
+
         function setTab(t) {
             tab = t;
             document.getElementById('tab-pending').classList.toggle('active', t === 'pending');
             document.getElementById('tab-approved').classList.toggle('active', t === 'approved');
+            document.getElementById('tab-activity').classList.toggle('active', t === 'activity');
             render();
         }
 
@@ -335,6 +400,8 @@
             const approved = rows.filter(r => r.approved);
             document.getElementById('tab-pending').textContent = 'Pending (' + pending.length + ')';
             document.getElementById('tab-approved').textContent = 'Approved (' + approved.length + ')';
+
+            if (tab === 'activity') { renderActivity(); return; }
 
             const list = tab === 'pending' ? pending : approved;
             const box = document.getElementById('list');
@@ -362,6 +429,7 @@
                         : '<strong>Slides</strong><br>'}
             ${esc(r.departments ? r.departments.name : '')} • Level ${esc(r.level)} • ${size(r.file_size)}<br>
             By ${esc(r.uploader_name || 'unknown')} • ${when(r.created_at)}<br>
+            ${isSuper && tab === 'approved' ? approvedLine(r.id) + '<br>' : ''}
             <span class="dl-badge">📥 ${dlCount} download${dlCount === 1 ? '' : 's'}</span>
             ${isPdf(r) ? '<span class="dl-badge">' + (r.watermarked ? '💧 Watermarked' : 'Not watermarked') + '</span>' : ''}
           </p>
