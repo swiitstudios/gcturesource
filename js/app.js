@@ -361,11 +361,15 @@ async function handleProfile(event) {
   const { data } = await db.auth.getSession();
   if (!data.session) { closeProfile(); show('login-modal'); return; }
 
-  const res = await db.from('profiles').upsert({
-    id: data.session.user.id,
-    full_name: name,
-    index_number: index
-  });
+  let ref = null;
+  try { ref = localStorage.getItem('gcru_ref'); } catch (e) { /* ignore */ }
+
+  const row = { id: data.session.user.id, full_name: name, index_number: index };
+  let res = await db.from('profiles').upsert(ref ? { ...row, referred_by: ref } : row);
+  if (res.error && ref) {
+    // never block someone from uploading because of tracking
+    res = await db.from('profiles').upsert(row);
+  }
 
   if (res.error) {
     console.error(res.error);
