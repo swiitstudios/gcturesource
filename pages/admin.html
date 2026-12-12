@@ -240,6 +240,7 @@
         let tab = 'pending';
         let isSuper = false;
         let logRows = [];
+        let refRows = [];
 
         function esc(t) { const d = document.createElement('div'); d.textContent = t == null ? '' : t; return d.innerHTML; }
         function size(b) { if (!b) return 'size unknown'; return b < 1048576 ? Math.round(b / 1024) + 'KB' : (b / 1048576).toFixed(1) + 'MB'; }
@@ -290,6 +291,10 @@
                 const lg = await db.from('admin_log').select('*').order('created_at', { ascending: false }).limit(500);
                 logRows = lg.error ? [] : lg.data;
                 if (lg.error) console.error(lg.error);
+
+                const rf = await db.rpc('referral_report');
+                refRows = rf.error ? [] : rf.data;
+                if (rf.error) console.error(rf.error);
             }
             render();
         }
@@ -347,10 +352,37 @@
                 : '✅ Approved before logging started';
         }
 
+        function copyLink(code) {
+            const url = window.location.origin + '/?ref=' + code;
+            if (navigator.clipboard) {
+                navigator.clipboard.writeText(url).then(() => toast('Link copied.'), () => prompt('Copy this link:', url));
+            } else {
+                prompt('Copy this link:', url);
+            }
+        }
+
+        function renderReferrals() {
+            if (!refRows.length) {
+                return '<div class="card"><h3>Advertising links</h3><p class="meta">No links set up yet.</p></div>';
+            }
+            const items = refRows.map(r => `
+              <p class="meta" style="margin-bottom:14px">
+                <strong>${esc(r.name)}</strong><br>
+                ${r.visits} visit${r.visits == 1 ? '' : 's'} (${r.visits_7d} this week) •
+                ${r.signups} signed up to upload (${r.signups_7d} this week) •
+                ${r.uploads_approved} approved upload${r.uploads_approved == 1 ? '' : 's'}<br>
+                <span style="word-break:break-all">${esc(window.location.origin)}/?ref=${esc(r.code)}</span><br>
+                <button class="btn-green" style="margin-top:6px" onclick="copyLink('${esc(r.code)}')">Copy link</button>
+              </p>`).join('');
+            return '<div class="card"><h3>Advertising links</h3>' + items +
+                '<p class="meta">Visits count each device once. Sign-ups are people who made an upload account through the link.</p></div>';
+        }
+
         function renderActivity() {
             const box = document.getElementById('list');
+            const refCard = renderReferrals();
             if (!logRows.length) {
-                box.innerHTML = '<div class="center">No activity yet. Approvals, rejections and deletions will show here from now on.</div>';
+                box.innerHTML = refCard + '<div class="center">No activity yet. Approvals, rejections and deletions will show here from now on.</div>';
                 return;
             }
 
@@ -373,7 +405,7 @@
                 return '<strong>' + esc(k) + '</strong><br><span class="meta">' + parts.join(' • ') + '</span>';
             }).join('<br><br>');
 
-            box.innerHTML =
+            box.innerHTML = refCard +
                 '<div class="card"><h3>Totals</h3><p class="meta">' + summary + '</p>' +
                 '<p class="meta" style="margin-top:10px">Based on the latest ' + logRows.length + ' actions.</p></div>' +
                 logRows.map(l => `
