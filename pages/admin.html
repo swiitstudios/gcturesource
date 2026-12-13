@@ -239,6 +239,8 @@
         let rows = [];
         let tab = 'pending';
         let isSuper = false;
+        let myId = null;
+        let rules = null;   // who this admin may approve; loaded from the database in init()
         let logRows = [];
         let refRows = [];
 
@@ -276,13 +278,20 @@
             } catch (e) { isSuper = false; }
             document.getElementById('tab-activity').style.display = isSuper ? '' : 'none';
 
+            // Which uploads may I approve? (the database enforces this; this just hides the buttons)
+            myId = data.session.user.id;
+            try {
+                const rr2 = await db.rpc('approval_rules');
+                rules = (!rr2.error && rr2.data && rr2.data.admin_ids) ? rr2.data : null;
+            } catch (e) { rules = null; }
+
             await load();
             view('admin');
         }
 
         async function load() {
             const res = await db.from('resources')
-                .select('id, course_code, course_title, level, file_path, file_size, uploader_name, approved, downloads_count, created_at, kind, exam_year, semester, exam_type, watermarked, departments(name)')
+                .select('id, course_code, course_title, level, file_path, file_size, uploader_id, uploader_name, approved, downloads_count, created_at, kind, exam_year, semester, exam_type, watermarked, departments(name)')
                 .order('created_at', { ascending: false });
             if (res.error) { console.error(res.error); toast('Could not load. Are you an admin?'); return; }
             rows = res.data;
@@ -301,6 +310,16 @@
 
         const FN_URL = SUPABASE_URL + '/functions/v1/watermark';
         const isPdf = r => /\.pdf$/i.test(r.file_path || '');
+        // Why this admin may NOT approve an upload ('' means they may).
+        // An admin's upload can only be approved by the one admin assigned to it, or by a super admin.
+        function blockReason(r) {
+            if (!rules || rules.is_super || !r.uploader_id) return '';
+            if (!rules.admin_ids.includes(r.uploader_id)) return '';      // from a regular student
+            if (rules.mine.includes(r.uploader_id)) return '';            // the admin assigned to me
+            return r.uploader_id === myId
+                ? 'Your own upload. Another admin must approve it.'
+                : 'This admin\'s upload is approved by a different admin.';
+        }
 
         // Ask the edge function to stamp one PDF
         async function stampFile(id) {
@@ -468,7 +487,10 @@
           <div class="actions">
             ${link ? '<a href="' + link + '" target="_blank" rel="noopener">Preview file</a>' : '<span class="meta">No file</span>'}
             ${tab === 'pending'
-                        ? '<button class="btn-green" onclick="approve(' + r.id + ', this)">Approve</button><button class="btn-red" onclick="remove(' + r.id + ', this)">Reject</button>'
+                        ? (blockReason(r)
+                            ? '<span class="meta" style="align-self:center">' + esc(blockReason(r)) + '</span>'
+                            : '<button class="btn-green" onclick="approve(' + r.id + ', this)">Approve</button>')
+                          + '<button class="btn-red" onclick="remove(' + r.id + ', this)">Reject</button>'
                         : (isPdf(r) ? '<button class="btn-green" onclick="watermarkOne(' + r.id + ', this)">' + (r.watermarked ? 'Re-watermark' : 'Watermark') + '</button>' : '') + '<button class="btn-red" onclick="remove(' + r.id + ', this)">Remove</button>'}
           </div>
         </div>`;
@@ -477,6 +499,7 @@
 
         async function approve(id, btn) {
             const r = rows.find(x => x.id === id);
+            if (r && blockReason(r)) { toast(blockReason(r)); return; }
             btn.disabled = true;
 
             // PDFs get the watermark before they go live
@@ -490,7 +513,13 @@
             }
 
             const res = await db.from('resources').update({ approved: true }).eq('id', id);
-            if (res.error) { console.error(res.error); toast('Approve failed.'); btn.disabled = false; return; }
+            if (res.error) {
+                console.error(res.error);
+                const refused = res.error.message && res.error.message.includes('You cannot approve');
+                toast(refused ? 'You are not allowed to approve this upload.' : 'Approve failed.');
+                btn.disabled = false;
+                return;
+            }
             toast('Approved.');
             await load();
         }
