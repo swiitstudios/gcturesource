@@ -89,6 +89,71 @@
             color: #fff;
         }
 
+        .btn-edit {
+            background: #e7edf8;
+            color: var(--navy);
+        }
+
+        /* ----- Edit modal ----- */
+        .modal {
+            position: fixed;
+            inset: 0;
+            background: rgba(11, 31, 107, .5);
+            display: none;
+            align-items: center;
+            justify-content: center;
+            padding: 16px;
+            z-index: 20;
+        }
+
+        .modal.open {
+            display: flex;
+        }
+
+        .modal-box {
+            background: #fff;
+            border-radius: 16px;
+            padding: 24px;
+            width: 100%;
+            max-width: 440px;
+            max-height: calc(100vh - 32px);
+            max-height: calc(100dvh - 32px);
+            overflow-y: auto;
+        }
+
+        .modal-box h2 {
+            color: var(--navy);
+            margin-bottom: 8px;
+        }
+
+        .modal-box label {
+            display: block;
+            font-size: .85rem;
+            font-weight: 600;
+            margin: 10px 0 4px;
+        }
+
+        .modal-box input,
+        .modal-box select {
+            width: 100%;
+            padding: 10px;
+            border: 1px solid #cdd5e6;
+            border-radius: 8px;
+            font-family: inherit;
+            font-size: .95rem;
+        }
+
+        .modal-actions {
+            display: flex;
+            justify-content: flex-end;
+            gap: 10px;
+            position: sticky;
+            bottom: 0;
+            background: #fff;
+            margin: 18px -24px -24px;
+            padding: 14px 24px 24px;
+        }
+
         button:disabled {
             opacity: .6;
             cursor: default;
@@ -230,6 +295,61 @@
         <div class="center" id="view-loading">Loading...</div>
     </main>
 
+    <!-- Edit upload details (the file itself can't be changed) -->
+    <div class="modal" id="edit-modal">
+        <form class="modal-box" onsubmit="saveEdit(event)">
+            <h2>Edit upload</h2>
+
+            <label for="ed-kind">Type</label>
+            <select id="ed-kind" onchange="toggleEditExam()">
+                <option value="slides">Slides</option>
+                <option value="past_question">Past question</option>
+            </select>
+
+            <label for="ed-code">Course code</label>
+            <input type="text" id="ed-code" required placeholder="e.g. COE 201">
+
+            <label for="ed-title">Title</label>
+            <input type="text" id="ed-title" required placeholder="e.g. Data Structures">
+
+            <label for="ed-dept">Department</label>
+            <select id="ed-dept"></select>
+
+            <label for="ed-level">Level</label>
+            <select id="ed-level">
+                <option>100</option>
+                <option>200</option>
+                <option>300</option>
+                <option>400</option>
+            </select>
+
+            <div id="ed-exam">
+                <label for="ed-year">Year of exam</label>
+                <select id="ed-year"></select>
+
+                <label for="ed-sem">Semester</label>
+                <select id="ed-sem">
+                    <option value="1">Semester 1</option>
+                    <option value="2">Semester 2</option>
+                </select>
+
+                <label for="ed-etype">Exam type</label>
+                <select id="ed-etype">
+                    <option>Midsem</option>
+                    <option>End of Semester</option>
+                    <option>Quiz</option>
+                </select>
+            </div>
+
+            <p class="meta" style="margin-top:12px">The file itself can't be changed here. To replace a file, reject or remove this one and upload the new one.</p>
+
+            <div class="modal-actions">
+                <button type="button" class="btn-light" onclick="closeEdit()">Cancel</button>
+                <button type="submit" class="btn" id="ed-save">Save changes</button>
+            </div>
+        </form>
+    </div>
+
     <div id="toast"></div>
 
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.0/dist/umd/supabase.js"></script>
@@ -291,7 +411,7 @@
 
         async function load() {
             const res = await db.from('resources')
-                .select('id, course_code, course_title, level, file_path, file_size, uploader_id, uploader_name, approved, downloads_count, created_at, kind, exam_year, semester, exam_type, watermarked, departments(name)')
+                .select('id, course_code, course_title, level, file_path, file_size, uploader_id, uploader_name, approved, downloads_count, created_at, department_id, kind, exam_year, semester, exam_type, watermarked, departments(name)')
                 .order('created_at', { ascending: false });
             if (res.error) { console.error(res.error); toast('Could not load. Are you an admin?'); return; }
             rows = res.data;
@@ -405,7 +525,7 @@
                 return;
             }
 
-            const icons = { approved: '✅ Approved', rejected: '❌ Rejected', deleted: '🗑️ Deleted', unapproved: '↩️ Unapproved' };
+            const icons = { approved: '✅ Approved', rejected: '❌ Rejected', deleted: '🗑️ Deleted', unapproved: '↩️ Unapproved', edited: '✏️ Edited' };
 
             // Totals per admin
             const per = {};
@@ -421,6 +541,7 @@
                 if (p.rejected) parts.push(p.rejected + ' rejected');
                 if (p.deleted) parts.push(p.deleted + ' deleted');
                 if (p.unapproved) parts.push(p.unapproved + ' unapproved');
+                if (p.edited) parts.push(p.edited + ' edited');
                 return '<strong>' + esc(k) + '</strong><br><span class="meta">' + parts.join(' • ') + '</span>';
             }).join('<br><br>');
 
@@ -433,9 +554,90 @@
           <p class="meta">
             ${esc(l.course_code || '')} - ${esc(l.course_title || '')}${l.kind === 'past_question' ? ' (past question)' : ''}<br>
             By <strong>${esc(l.admin_email || 'unknown')}</strong><br>
-            ${when(l.created_at)}${l.uploader_name ? '<br>Uploaded by ' + esc(l.uploader_name) : ''}
+            ${l.details ? esc(l.details) + '<br>' : ''}${when(l.created_at)}${l.uploader_name ? '<br>Uploaded by ' + esc(l.uploader_name) : ''}
           </p>
         </div>`).join('');
+        }
+
+        // ----- Edit upload details -----
+        let depts = [];
+        let editingId = null;
+
+        async function loadDepts() {
+            const r = await db.from('departments').select('id, name').order('name');
+            depts = r.error ? [] : r.data;
+            document.getElementById('ed-dept').innerHTML =
+                depts.map(d => '<option value="' + d.id + '">' + esc(d.name) + '</option>').join('');
+        }
+
+        function toggleEditExam() {
+            const pq = document.getElementById('ed-kind').value === 'past_question';
+            document.getElementById('ed-exam').style.display = pq ? '' : 'none';
+        }
+
+        async function openEdit(id) {
+            const r = rows.find(x => x.id === id);
+            if (!r) return;
+            if (!depts.length) await loadDepts();
+            editingId = id;
+
+            document.getElementById('ed-kind').value = r.kind === 'past_question' ? 'past_question' : 'slides';
+            document.getElementById('ed-code').value = r.course_code || '';
+            document.getElementById('ed-title').value = r.course_title || '';
+            document.getElementById('ed-dept').value = r.department_id;
+            document.getElementById('ed-level').value = String(r.level);
+
+            // year choices: this year back to 2015 (plus the saved year if it is older)
+            const now = new Date().getFullYear();
+            const years = [];
+            for (let y = now; y >= 2015; y--) years.push(y);
+            if (r.exam_year && !years.includes(r.exam_year)) years.push(r.exam_year);
+            document.getElementById('ed-year').innerHTML = years.map(y => '<option>' + y + '</option>').join('');
+            document.getElementById('ed-year').value = String(r.exam_year || now);
+            document.getElementById('ed-sem').value = String(r.semester || 1);
+            document.getElementById('ed-etype').value = r.exam_type || 'End of Semester';
+
+            toggleEditExam();
+            document.getElementById('edit-modal').classList.add('open');
+        }
+
+        function closeEdit() {
+            document.getElementById('edit-modal').classList.remove('open');
+            editingId = null;
+        }
+
+        async function saveEdit(event) {
+            event.preventDefault();
+            if (editingId === null) return;
+            const btn = document.getElementById('ed-save');
+
+            const code = document.getElementById('ed-code').value.trim();
+            const title = document.getElementById('ed-title').value.trim();
+            if (!code || !title) { toast('Course code and title are required.'); return; }
+
+            const kind = document.getElementById('ed-kind').value;
+            const change = {
+                kind,
+                course_code: code,
+                course_title: title,
+                department_id: Number(document.getElementById('ed-dept').value),
+                level: document.getElementById('ed-level').value,
+                exam_year: kind === 'past_question' ? Number(document.getElementById('ed-year').value) : null,
+                semester: kind === 'past_question' ? Number(document.getElementById('ed-sem').value) : null,
+                exam_type: kind === 'past_question' ? document.getElementById('ed-etype').value : null
+            };
+
+            btn.disabled = true;
+            const res = await db.from('resources').update(change).eq('id', editingId);
+            btn.disabled = false;
+            if (res.error) {
+                console.error(res.error);
+                toast('Could not save the changes.');
+                return;
+            }
+            closeEdit();
+            toast('Saved.');
+            await load();
         }
 
         function setTab(t) {
@@ -486,6 +688,7 @@
           </p>
           <div class="actions">
             ${link ? '<a href="' + link + '" target="_blank" rel="noopener">Preview file</a>' : '<span class="meta">No file</span>'}
+            <button class="btn-edit" onclick="openEdit(${r.id})">Edit</button>
             ${tab === 'pending'
                         ? (blockReason(r)
                             ? '<span class="meta" style="align-self:center">' + esc(blockReason(r)) + '</span>'
