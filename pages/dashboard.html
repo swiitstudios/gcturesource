@@ -1,0 +1,656 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="robots" content="noindex, nofollow">
+  <title>Dashboard - GCTU Resource</title>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700&display=swap">
+  <link rel="shortcut icon" href="/logo.png" type="image/x-icon">
+  <style>
+    :root {
+      --navy: #0b1f6b;
+      --blue: #0b4fc4;
+      --blue-dark: #083a94;
+      --sky-light: #d3e6fc;
+      --bg: #eceef3;
+      --card: #ffffff;
+      --text: #1c2540;
+      --muted: #5b6785;
+      --line: #e3e7f0;
+      --orange: #c8610d;
+      --teal: #0e7c72;
+      --red: #c62828;
+      --green: #1b8a3c;
+      --radius: 14px;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      font-family: 'Poppins', Arial, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.5;
+    }
+
+    button { font-family: inherit; cursor: pointer; border: 0; }
+    .hidden { display: none !important; }
+
+    header {
+      background: #fff;
+      box-shadow: 0 2px 8px rgba(0, 0, 0, .08);
+      padding: 12px 20px;
+    }
+    .head-row {
+      max-width: 1100px;
+      margin: 0 auto;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+    header h1 { font-size: 1.15rem; color: var(--navy); }
+    .head-links { display: flex; gap: 10px; align-items: center; font-size: .85rem; }
+    .head-links a { color: var(--blue); text-decoration: underline; }
+    .btn {
+      background: var(--blue); color: #fff; border-radius: 10px;
+      padding: 9px 16px; font-weight: 600; font-size: .85rem;
+    }
+    .btn-light { background: var(--sky-light); color: var(--blue-dark); }
+
+    main { max-width: 1100px; margin: 0 auto; padding: 18px 16px 48px; }
+
+    .center { text-align: center; padding: 60px 16px; color: var(--muted); }
+    .center h2 { color: var(--navy); margin-bottom: 8px; }
+    .center .btn { margin-top: 14px; }
+
+    /* ----- toolbar ----- */
+    .toolbar {
+      display: flex; flex-wrap: wrap; gap: 10px;
+      align-items: center; justify-content: space-between;
+      margin-bottom: 16px;
+    }
+    .seg { display: inline-flex; background: #fff; border-radius: 12px; padding: 4px; box-shadow: 0 1px 4px rgba(11, 31, 107, .1); }
+    .seg button {
+      background: transparent; color: var(--muted);
+      padding: 7px 14px; border-radius: 9px; font-size: .85rem; font-weight: 600;
+    }
+    .seg button[aria-pressed="true"] { background: var(--blue); color: #fff; }
+    .stamp { font-size: .78rem; color: var(--muted); }
+
+    /* ----- cards / grids ----- */
+    .card {
+      background: var(--card); border-radius: var(--radius);
+      box-shadow: 0 2px 10px rgba(11, 31, 107, .08);
+      padding: 18px; margin-bottom: 16px;
+    }
+    .card h2 { font-size: 1rem; color: var(--navy); margin-bottom: 2px; }
+    .card .sub { font-size: .8rem; color: var(--muted); margin-bottom: 12px; }
+    .grid { display: grid; gap: 16px; }
+    .g2 { grid-template-columns: repeat(2, 1fr); }
+    .g3 { grid-template-columns: repeat(3, 1fr); }
+    .grid > .card { margin-bottom: 0; }
+    .section-title { font-size: .8rem; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); font-weight: 700; margin: 26px 2px 10px; }
+
+    /* ----- headline numbers ----- */
+    .kpis { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; margin-bottom: 16px; }
+    .kpi { background: #fff; border-radius: var(--radius); box-shadow: 0 2px 10px rgba(11, 31, 107, .08); padding: 14px 16px; }
+    .kpi .label { font-size: .78rem; color: var(--muted); font-weight: 500; }
+    .kpi .value { font-size: 1.7rem; font-weight: 700; color: var(--navy); line-height: 1.2; margin: 2px 0; }
+    .kpi .delta { font-size: .76rem; font-weight: 600; color: var(--muted); }
+    .kpi .delta.up { color: var(--green); }
+    .kpi .delta.down { color: var(--red); }
+    .kpi .delta.bad-up { color: var(--red); }
+    .kpi .delta.bad-down { color: var(--green); }
+
+    /* ----- "what stands out" ----- */
+    .insights { list-style: none; display: grid; gap: 8px; }
+    .insights li {
+      background: #f5f8ff; border-radius: 10px; padding: 10px 12px; font-size: .88rem;
+      display: flex; gap: 10px; align-items: flex-start;
+    }
+    .insights li.warn { background: #fff4e5; }
+    .insights li.good { background: #eaf7ee; }
+    .insights .ic { flex: none; font-size: 1.05rem; line-height: 1.4; }
+
+    /* ----- charts ----- */
+    .chart-box { position: relative; height: 250px; }
+
+    /* ----- bar lists ----- */
+    .bars { display: grid; gap: 9px; }
+    .bar-row { display: grid; grid-template-columns: minmax(80px, 38%) 1fr auto; gap: 10px; align-items: center; font-size: .84rem; }
+    .bar-row .name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .bar-track { background: #eef2fb; border-radius: 6px; height: 10px; overflow: hidden; }
+    .bar-fill { background: var(--blue); height: 100%; border-radius: 6px; min-width: 2px; }
+    .bar-fill.orange { background: var(--orange); }
+    .bar-fill.teal { background: var(--teal); }
+    .bar-row .num { font-weight: 600; color: var(--navy); min-width: 28px; text-align: right; }
+
+    /* ----- tables ----- */
+    .tbl-wrap { overflow-x: auto; }
+    table { width: 100%; border-collapse: collapse; font-size: .84rem; }
+    th { text-align: left; color: var(--muted); font-weight: 600; font-size: .75rem; padding: 6px 8px; border-bottom: 1px solid var(--line); white-space: nowrap; }
+    td { padding: 8px; border-bottom: 1px solid var(--line); vertical-align: top; }
+    tr:last-child td { border-bottom: 0; }
+    td.n, th.n { text-align: right; font-variant-numeric: tabular-nums; }
+    .tag { display: inline-block; background: var(--sky-light); color: var(--blue-dark); border-radius: 20px; padding: 1px 8px; font-size: .7rem; font-weight: 600; white-space: nowrap; }
+    .muted { color: var(--muted); }
+    .empty { color: var(--muted); font-size: .85rem; padding: 6px 0; }
+    .note { background: #fff4e5; border-radius: 10px; padding: 10px 12px; font-size: .84rem; margin-bottom: 16px; }
+
+    /* ----- stat strips ----- */
+    .stats { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; }
+    .stat .v { font-size: 1.25rem; font-weight: 700; color: var(--navy); }
+    .stat .l { font-size: .76rem; color: var(--muted); }
+
+    .funnel-step { margin-bottom: 10px; }
+    .funnel-step .top { display: flex; justify-content: space-between; font-size: .84rem; margin-bottom: 3px; }
+
+    @media (max-width: 900px) {
+      .kpis { grid-template-columns: repeat(2, 1fr); }
+      .g3 { grid-template-columns: 1fr; }
+    }
+    @media (max-width: 700px) {
+      .g2 { grid-template-columns: 1fr; }
+      .kpi .value { font-size: 1.45rem; }
+      .seg button { padding: 7px 10px; }
+    }
+  </style>
+</head>
+
+<body>
+  <header>
+    <div class="head-row">
+      <h1>GCTU Resource &middot; Dashboard</h1>
+      <div class="head-links">
+        <a href="admin.html">Admin</a>
+        <a href="/">View site</a>
+        <button class="btn btn-light hidden" id="signout" onclick="signOut()">Sign out</button>
+      </div>
+    </div>
+  </header>
+
+  <main>
+    <div id="view-loading" class="center">Loading...</div>
+
+    <div id="view-login" class="center hidden">
+      <h2>Super admin dashboard</h2>
+      <p>Sign in to continue.</p>
+      <button class="btn" onclick="signIn()">Sign in with Google</button>
+    </div>
+
+    <div id="view-denied" class="center hidden">
+      <h2>Not allowed</h2>
+      <p>Only the super admin can open this page.</p>
+    </div>
+
+    <div id="view-error" class="center hidden">
+      <h2>Could not load the dashboard</h2>
+      <p id="error-text"></p>
+      <button class="btn" onclick="load()">Try again</button>
+    </div>
+
+    <div id="view-dash" class="hidden">
+      <div class="toolbar">
+        <div class="seg" role="group" aria-label="Time range" id="range">
+          <button data-days="7" aria-pressed="false">7 days</button>
+          <button data-days="30" aria-pressed="true">30 days</button>
+          <button data-days="90" aria-pressed="false">90 days</button>
+          <button data-days="365" aria-pressed="false">1 year</button>
+          <button data-days="0" aria-pressed="false">All time</button>
+        </div>
+        <div>
+          <span class="stamp" id="stamp"></span>
+          <button class="btn btn-light" onclick="load()" style="margin-left:8px">Refresh</button>
+        </div>
+      </div>
+
+      <div id="tracking-note" class="note hidden"></div>
+
+      <div class="card">
+        <h2>What stands out</h2>
+        <p class="sub" id="insight-sub"></p>
+        <ul class="insights" id="insights"></ul>
+      </div>
+
+      <div class="kpis" id="kpis"></div>
+
+      <p class="section-title">Traffic</p>
+      <div class="card">
+        <h2>Visitors and page views</h2>
+        <p class="sub" id="traffic-sub">A visitor is one phone or computer, counted once per day.</p>
+        <div class="chart-box"><canvas id="chart-traffic"></canvas></div>
+      </div>
+      <div class="grid g3">
+        <div class="card"><h2>Devices</h2><p class="sub">Visitors by device</p><div id="devices"></div></div>
+        <div class="card"><h2>Where visitors come from</h2><p class="sub">Websites that sent them</p><div id="sources"></div></div>
+        <div class="card"><h2>Pages opened</h2><p class="sub">Page views</p><div id="pages"></div></div>
+      </div>
+      <div class="grid g2" style="margin-top:16px">
+        <div class="card"><h2>New vs returning</h2><p class="sub">Returning = seen on the site before this period</p><div id="mix"></div></div>
+        <div class="card"><h2>Advertising links</h2><p class="sub">From your referral links (all time)</p><div id="referrals"></div></div>
+      </div>
+
+      <p class="section-title">What students use</p>
+      <div class="grid g2">
+        <div class="card">
+          <h2>Downloads and file views</h2>
+          <p class="sub">Per day (or per week for long ranges)</p>
+          <div class="chart-box"><canvas id="chart-engage"></canvas></div>
+        </div>
+        <div class="card">
+          <h2>Uploads and new accounts</h2>
+          <p class="sub">Files uploaded (before approval) and accounts created</p>
+          <div class="chart-box"><canvas id="chart-growth"></canvas></div>
+        </div>
+      </div>
+      <div class="grid g2" style="margin-top:16px">
+        <div class="card"><h2>Most downloaded this period</h2><p class="sub">From the activity log</p><div class="tbl-wrap" id="top-period"></div></div>
+        <div class="card"><h2>Most downloaded of all time</h2><p class="sub">From the download counter, so this works from day one</p><div class="tbl-wrap" id="top-all"></div></div>
+      </div>
+
+      <p class="section-title">Searches</p>
+      <div class="grid g2">
+        <div class="card"><h2>Searches that found nothing</h2><p class="sub">Students wanted these and there were no results. Good things to ask for.</p><div id="empty-searches"></div></div>
+        <div class="card"><h2>What they search for</h2><p class="sub">Most common searches</p><div id="top-searches"></div></div>
+      </div>
+      <div class="card" style="margin-top:16px"><h2>Filters used</h2><p class="sub">Which departments, levels and years students narrow down to</p><div id="filters"></div></div>
+
+      <p class="section-title">The library</p>
+      <div class="grid g3">
+        <div class="card"><h2>Library size</h2><p class="sub">Approved files right now</p><div class="stats" id="library"></div></div>
+        <div class="card"><h2>By level</h2><p class="sub">Files and their downloads</p><div id="by-level"></div></div>
+        <div class="card"><h2>File types</h2><p class="sub">Approved files</p><div id="by-type"></div></div>
+      </div>
+      <div class="grid g2" style="margin-top:16px">
+        <div class="card"><h2>By department</h2><p class="sub">Files (blue) and downloads (orange)</p><div id="by-dept"></div></div>
+        <div class="card"><h2>Never downloaded</h2><p class="sub" id="never-sub"></p><div class="tbl-wrap" id="never"></div></div>
+      </div>
+      <div class="card" style="margin-top:16px"><h2>Past questions by exam year</h2><p class="sub">How many approved papers exist for each year</p><div id="by-year"></div></div>
+
+      <p class="section-title">Uploads and approvals</p>
+      <div class="grid g3">
+        <div class="card"><h2>Waiting for approval</h2><p class="sub">The review queue</p><div class="stats" id="pipeline"></div></div>
+        <div class="card"><h2>Upload funnel</h2><p class="sub">This period</p><div id="funnel"></div></div>
+        <div class="card"><h2>Top contributors</h2><p class="sub">Students with the most approved files</p><div class="tbl-wrap" id="contributors"></div></div>
+      </div>
+      <div class="card" style="margin-top:16px"><h2>Admin activity</h2><p class="sub">What each admin did this period</p><div class="tbl-wrap" id="admins"></div></div>
+
+      <p class="stamp" id="foot-note" style="margin-top:8px"></p>
+    </div>
+  </main>
+
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.0/dist/umd/supabase.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+  <script src="../js/config.js"></script>
+  <script>
+    const db = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+    let days = 30;
+    let charts = {};
+    let loadToken = 0;
+
+    // ---------- small helpers ----------
+    const $ = id => document.getElementById(id);
+    function esc(t) { const d = document.createElement('div'); d.textContent = t == null ? '' : t; return d.innerHTML; }
+    function num(n) { return Number(n || 0).toLocaleString(); }
+    function pct(a, b) { return b ? Math.round((a / b) * 100) : 0; }
+    function bytes(b) {
+      b = Number(b || 0);
+      if (b < 1048576) return Math.round(b / 1024) + ' KB';
+      if (b < 1073741824) return (b / 1048576).toFixed(0) + ' MB';
+      return (b / 1073741824).toFixed(2) + ' GB';
+    }
+    function shortDate(s, bucket) {
+      const d = new Date(s + 'T00:00:00');
+      const t = d.toLocaleDateString(undefined, { day: 'numeric', month: 'short' });
+      return bucket === 'week' ? 'Wk ' + t : t;
+    }
+    function view(name) {
+      ['loading', 'login', 'denied', 'error', 'dash'].forEach(v => $('view-' + v).classList.toggle('hidden', v !== name));
+    }
+    function showError(msg) { $('error-text').textContent = msg; view('error'); }
+
+    // ---------- sign in / access ----------
+    async function signIn() {
+      await db.auth.signInWithOAuth({ provider: 'google', options: { redirectTo: window.location.origin + window.location.pathname } });
+    }
+    async function signOut() { await db.auth.signOut(); location.reload(); }
+
+    async function init() {
+      const { data } = await db.auth.getSession();
+      if (!data.session) { view('login'); return; }
+      $('signout').classList.remove('hidden');
+
+      // The real lock is in the database (only the super admin may run dashboard_stats).
+      // This check just shows a friendly message to everyone else.
+      const rr = await db.from('admins').select('role').eq('user_id', data.session.user.id).maybeSingle();
+      if (!rr.data || rr.data.role !== 'super') { view('denied'); return; }
+
+      document.querySelectorAll('#range button').forEach(b => {
+        b.onclick = () => {
+          days = Number(b.dataset.days);
+          document.querySelectorAll('#range button').forEach(x => x.setAttribute('aria-pressed', String(x === b)));
+          load();
+        };
+      });
+      load();
+    }
+
+    // ---------- load ----------
+    async function load() {
+      const token = ++loadToken;
+      if ($('view-dash').classList.contains('hidden')) view('loading');
+      const [stats, refs] = await Promise.all([
+        db.rpc('dashboard_stats', { p_days: days }),
+        db.rpc('referral_report')
+      ]);
+      if (token !== loadToken) return;
+
+      if (stats.error) {
+        console.error(stats.error);
+        if (stats.error.code === '42501' || /super admin/i.test(stats.error.message || '')) { view('denied'); return; }
+        if (stats.error.code === 'PGRST202' || /Could not find the function/i.test(stats.error.message || '')) {
+          showError('The dashboard database part is not installed yet. Run sql/dashboard.sql in the Supabase SQL Editor first.');
+          return;
+        }
+        showError('Something went wrong while loading the numbers. Please try again.');
+        return;
+      }
+      render(stats.data, refs.error ? [] : (refs.data || []));
+      view('dash');
+    }
+
+    // ---------- pieces ----------
+    function barList(rows, nameKey, valueKey, opts) {
+      opts = opts || {};
+      if (!rows || !rows.length) return '<p class="empty">' + (opts.empty || 'Nothing to show yet.') + '</p>';
+      const max = Math.max.apply(null, rows.map(r => Number(r[valueKey]) || 0)) || 1;
+      return '<div class="bars">' + rows.map(r => {
+        const v = Number(r[valueKey]) || 0;
+        const label = opts.label ? opts.label(r) : r[nameKey];
+        return '<div class="bar-row"><span class="name" title="' + esc(label) + '">' + esc(label) +
+          '</span><span class="bar-track"><span class="bar-fill ' + (opts.color || '') + '" style="display:block;width:' + Math.max(2, (v / max) * 100) + '%"></span></span>' +
+          '<span class="num">' + num(v) + '</span></div>';
+      }).join('') + '</div>';
+    }
+
+    function table(headers, rows, emptyText) {
+      if (!rows.length) return '<p class="empty">' + (emptyText || 'Nothing to show yet.') + '</p>';
+      return '<table><thead><tr>' + headers.map(h => '<th class="' + (h.n ? 'n' : '') + '">' + esc(h.t) + '</th>').join('') +
+        '</tr></thead><tbody>' + rows.map(r => '<tr>' + r.map((c, i) => '<td class="' + (headers[i].n ? 'n' : '') + '">' + c + '</td>').join('') + '</tr>').join('') + '</tbody></table>';
+    }
+
+    function courseCell(r) {
+      const bits = [r.department, r.level ? 'L' + r.level : null, r.kind === 'past_question' ? 'Past question' + (r.exam_year ? ' ' + r.exam_year : '') : null].filter(Boolean);
+      return '<strong>' + esc(r.course_code) + '</strong> ' + esc(r.course_title) + '<br><span class="muted" style="font-size:.74rem">' + esc(bits.join(' • ')) + '</span>';
+    }
+
+    function kpiCard(label, k, opts) {
+      opts = opts || {};
+      const cur = Number(k.cur || 0), prev = Number(k.prev || 0);
+      let delta = '';
+      if (days !== 0) {
+        if (!prev && !cur) delta = '<span class="delta">no change</span>';
+        else if (!prev) delta = '<span class="delta">new this period</span>';
+        else {
+          const ch = Math.round(((cur - prev) / prev) * 100);
+          const dir = ch > 0 ? 'up' : (ch < 0 ? 'down' : '');
+          const cls = ch === 0 ? '' : (opts.badUp ? (ch > 0 ? 'bad-up' : 'bad-down') : dir);
+          delta = '<span class="delta ' + cls + '">' + (ch > 0 ? '▲ +' + ch : (ch < 0 ? '▼ ' + Math.abs(ch) : '0')) + '% vs before</span>';
+        }
+      } else {
+        delta = '<span class="delta">all time</span>';
+      }
+      return '<div class="kpi"><div class="label">' + esc(label) + '</div><div class="value">' + num(cur) + '</div>' + delta + '</div>';
+    }
+
+    function chart(id, config) {
+      if (charts[id]) charts[id].destroy();
+      const ctx = $(id).getContext('2d');
+      Chart.defaults.font.family = "'Poppins', Arial, sans-serif";
+      Chart.defaults.color = '#5b6785';
+      charts[id] = new Chart(ctx, config);
+    }
+    const baseOptions = {
+      responsive: true, maintainAspectRatio: false,
+      interaction: { mode: 'index', intersect: false },
+      plugins: { legend: { position: 'bottom', labels: { boxWidth: 12, usePointStyle: true } } },
+      scales: {
+        x: { grid: { display: false }, ticks: { maxRotation: 0, autoSkip: true, maxTicksLimit: 8 } },
+        y: { beginAtZero: true, ticks: { precision: 0 }, grid: { color: '#e9edf6' } }
+      }
+    };
+
+    // ---------- plain-language insights ----------
+    function makeInsights(d, refs) {
+      const out = [];
+      const L = d.library, P = d.pipeline, K = d.kpi;
+
+      if (Number(P.pending) > 0) {
+        const age = P.oldest_pending ? Math.floor((Date.now() - new Date(P.oldest_pending)) / 86400000) : 0;
+        out.push({ lvl: age >= 3 ? 'warn' : '', ic: '⏳', t: '<strong>' + P.pending + ' upload' + (P.pending == 1 ? ' is' : 's are') + ' waiting for approval.</strong> The oldest has waited ' + age + ' day' + (age == 1 ? '' : 's') + '.', w: age >= 3 ? 9 : 5 });
+      } else {
+        out.push({ lvl: 'good', ic: '✅', t: '<strong>The review queue is empty.</strong> Nothing is waiting for approval.', w: 2 });
+      }
+
+      if (d.empty_searches.length) {
+        const total = d.empty_searches.reduce((a, r) => a + Number(r.searches), 0);
+        const top = d.empty_searches.slice(0, 3).map(r => '“' + esc(r.q) + '” (' + r.searches + ')').join(', ');
+        out.push({ lvl: 'warn', ic: '🔎', t: '<strong>' + total + ' search' + (total == 1 ? '' : 'es') + ' found nothing.</strong> Most often: ' + top + '. Ask for these uploads.', w: 8 });
+      }
+
+      const noFiles = d.by_department.filter(x => Number(x.resources) === 0).map(x => x.name);
+      if (noFiles.length) {
+        out.push({ lvl: 'warn', ic: '📭', t: '<strong>No files yet for:</strong> ' + esc(noFiles.slice(0, 6).join(', ')) + (noFiles.length > 6 ? ' and ' + (noFiles.length - 6) + ' more' : '') + '.', w: 6 });
+      }
+
+      if (Number(L.approved) > 0 && Number(L.never_downloaded) > 0) {
+        const p = pct(L.never_downloaded, L.approved);
+        if (p >= 15) out.push({ lvl: '', ic: '📦', t: '<strong>' + L.never_downloaded + ' of ' + L.approved + ' files (' + p + '%) have never been downloaded.</strong> See the list under “Never downloaded”.', w: 4 });
+      }
+
+      const vis = K.visitors;
+      if (days !== 0 && Number(vis.prev) >= 10) {
+        const ch = Math.round(((vis.cur - vis.prev) / vis.prev) * 100);
+        if (ch >= 20) out.push({ lvl: 'good', ic: '📈', t: '<strong>Visitors are up ' + ch + '%</strong> compared with the period before.', w: 5 });
+        if (ch <= -20) out.push({ lvl: 'warn', ic: '📉', t: '<strong>Visitors are down ' + Math.abs(ch) + '%</strong> compared with the period before.', w: 7 });
+      }
+
+      const devTotal = d.devices.reduce((a, r) => a + Number(r.visitors), 0);
+      const mob = d.devices.find(r => r.device === 'mobile');
+      if (devTotal >= 20 && mob) out.push({ lvl: '', ic: '📱', t: '<strong>' + pct(mob.visitors, devTotal) + '% of visitors use a phone.</strong>', w: 3 });
+
+      if (d.top_period.length && Number(d.top_period[0].downloads) > 0) {
+        const t = d.top_period[0];
+        out.push({ lvl: '', ic: '⭐', t: '<strong>Most downloaded:</strong> ' + esc(t.course_code) + ' ' + esc(t.course_title) + ' (' + t.downloads + ' download' + (t.downloads == 1 ? '' : 's') + ').', w: 3 });
+      }
+
+      if (P.median_hours != null) {
+        out.push({ lvl: Number(P.median_hours) > 72 ? 'warn' : '', ic: '⏱️', t: 'Approved uploads waited a <strong>median of ' + P.median_hours + ' hours</strong> for approval.', w: Number(P.median_hours) > 72 ? 7 : 2 });
+      }
+
+      const f = d.upload_funnel;
+      if (Number(f.signin) >= 5) {
+        out.push({ lvl: '', ic: '🧭', t: '<strong>' + f.signin + ' people started signing in to upload; ' + f.completed + ' finished an upload.</strong>', w: 3 });
+      }
+
+      out.sort((a, b) => b.w - a.w);
+      return out.slice(0, 7);
+    }
+
+    // ---------- the page ----------
+    function render(d, refs) {
+      const K = d.kpi, L = d.library;
+
+      $('stamp').textContent = 'Updated ' + new Date(d.generated_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+
+      // tracking note
+      const note = $('tracking-note');
+      if (!d.events_since) {
+        note.classList.remove('hidden');
+        note.innerHTML = '<strong>Visitor tracking has not recorded anything yet.</strong> Traffic, search and download-history sections fill up as students use the site. Make sure the new website files are uploaded. Library, upload and approval numbers below already work.';
+      } else {
+        const since = new Date(d.events_since);
+        const spanDays = (Date.now() - since) / 86400000;
+        if (days === 0 || spanDays < days) {
+          note.classList.remove('hidden');
+          note.innerHTML = 'Visitor, search and download history started on <strong>' + since.toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' }) + '</strong>, so those numbers cover less than the range you picked.';
+        } else note.classList.add('hidden');
+      }
+
+      // insights
+      const ins = makeInsights(d, refs);
+      $('insight-sub').textContent = 'Plain-language notes, most useful first.';
+      $('insights').innerHTML = ins.map(i => '<li class="' + i.lvl + '"><span class="ic" aria-hidden="true">' + i.ic + '</span><span>' + i.t + '</span></li>').join('');
+
+      // headline numbers
+      $('kpis').innerHTML =
+        kpiCard('Visitors', K.visitors) + kpiCard('Page views', K.page_views) +
+        kpiCard('Downloads', K.downloads) + kpiCard('File views', K.views) +
+        kpiCard('Searches', K.searches) + kpiCard('Searches with no result', K.empty_searches, { badUp: true }) +
+        kpiCard('Uploads', K.uploads) + kpiCard('Approvals', K.approvals);
+
+      const labels = d.series.map(p => shortDate(p.t, d.bucket));
+      const per = d.bucket === 'week' ? 'per week' : 'per day';
+      $('traffic-sub').textContent = 'A visitor is one phone or computer, counted once ' + (d.bucket === 'week' ? 'per week' : 'per day') + '.';
+
+      chart('chart-traffic', {
+        type: 'line',
+        data: {
+          labels,
+          datasets: [
+            { label: 'Visitors', data: d.series.map(p => p.visitors), borderColor: '#0b4fc4', backgroundColor: '#0b4fc4', tension: .3, pointRadius: d.series.length > 45 ? 0 : 3, borderWidth: 2 },
+            { label: 'Page views', data: d.series.map(p => p.page_views), borderColor: '#c8610d', backgroundColor: '#c8610d', tension: .3, pointRadius: d.series.length > 45 ? 0 : 3, borderWidth: 2, borderDash: [6, 4] }
+          ]
+        },
+        options: baseOptions
+      });
+
+      chart('chart-engage', {
+        type: 'bar',
+        data: {
+          labels,
+          datasets: [
+            { label: 'Downloads', data: d.series.map(p => p.downloads), backgroundColor: '#0b4fc4', borderRadius: 3 },
+            { label: 'File views', data: d.series.map(p => p.views), backgroundColor: '#8fb5ee', borderRadius: 3 }
+          ]
+        },
+        options: baseOptions
+      });
+
+      chart('chart-growth', {
+        type: 'bar',
+        data: {
+          labels,
+          datasets: [
+            { label: 'Uploads', data: d.series.map(p => p.uploads), backgroundColor: '#0e7c72', borderRadius: 3 },
+            { label: 'New accounts', data: d.series.map(p => p.signups), backgroundColor: '#c8610d', borderRadius: 3 }
+          ]
+        },
+        options: baseOptions
+      });
+
+      // traffic lists
+      const devNames = { mobile: 'Phone', tablet: 'Tablet', desktop: 'Computer', unknown: 'Unknown' };
+      $('devices').innerHTML = barList(d.devices, 'device', 'visitors', { label: r => devNames[r.device] || r.device, empty: 'No visits recorded yet.' });
+      $('sources').innerHTML = barList(d.sources, 'source', 'visitors', { color: 'teal', empty: 'No visits recorded yet.' });
+      $('pages').innerHTML = barList(d.pages, 'path', 'views', { color: 'orange', label: r => ({ '/': 'Home (slides)', '/pages/past-questions.html': 'Past questions', '/pages/about.html': 'About' }[r.path] || r.path), empty: 'No visits recorded yet.' });
+
+      const mix = d.visitor_mix, total = Number(mix.total), ret = Number(mix.returning);
+      $('mix').innerHTML = total
+        ? barList([{ n: 'New', v: total - ret }, { n: 'Returning', v: ret }], 'n', 'v') +
+          '<p class="sub" style="margin-top:10px">' + pct(ret, total) + '% of ' + num(total) + ' visitors came back.</p>'
+        : '<p class="empty">No visits recorded yet.</p>';
+
+      $('referrals').innerHTML = refs.length ? table(
+        [{ t: 'Link' }, { t: 'Visits', n: 1 }, { t: 'Sign-ups', n: 1 }, { t: 'Approved', n: 1 }],
+        refs.map(r => [esc(r.name), num(r.visits), num(r.signups), num(r.uploads_approved)])
+      ) : '<p class="empty">No advertising links set up.</p>';
+
+      // content
+      $('top-period').innerHTML = table(
+        [{ t: 'File' }, { t: 'Downloads', n: 1 }, { t: 'Views', n: 1 }],
+        d.top_period.map(r => [courseCell(r), num(r.downloads), num(r.views)]),
+        'No downloads or views recorded in this range yet.');
+      $('top-all').innerHTML = table(
+        [{ t: 'File' }, { t: 'Downloads', n: 1 }],
+        d.top_all_time.map(r => [courseCell(r), num(r.downloads)]));
+
+      // searches
+      $('empty-searches').innerHTML = barList(d.empty_searches, 'q', 'searches', { color: 'orange', empty: 'No empty searches recorded. Nice.' });
+      $('top-searches').innerHTML = table(
+        [{ t: 'Search' }, { t: 'Times', n: 1 }, { t: 'Avg results', n: 1 }],
+        d.top_searches.map(r => [esc(r.q), num(r.searches), num(r.avg_results)]),
+        'No searches recorded in this range yet.');
+      const pretty = q => { const i = q.indexOf(':'); const k = q.slice(0, i), v = q.slice(i + 1); return ({ dept: 'Department', level: 'Level', year: 'Year' }[k] || k) + ': ' + v; };
+      $('filters').innerHTML = barList(d.filters, 'q', 'uses', { label: r => pretty(r.q), empty: 'No filters used in this range yet.' });
+
+      // library
+      const wmPct = Number(L.pdf_approved) ? pct(L.pdf_watermarked, L.pdf_approved) : 0;
+      $('library').innerHTML = [
+        [num(L.approved), 'approved files'], [num(L.pending), 'waiting'],
+        [num(L.slides), 'slides'], [num(L.past_questions), 'past questions'],
+        [num(L.downloads_total), 'downloads, all time'], [bytes(L.storage_bytes), 'storage used'],
+        [num(L.contributors), 'contributors'], [wmPct + '%', 'PDFs watermarked']
+      ].map(s => '<div class="stat"><div class="v">' + s[0] + '</div><div class="l">' + s[1] + '</div></div>').join('');
+
+      const maxLevel = Math.max.apply(null, d.by_level.map(r => Number(r.resources))) || 1;
+      $('by-level').innerHTML = d.by_level.length ? '<div class="bars">' + d.by_level.map(r =>
+        '<div><div style="display:flex;justify-content:space-between;font-size:.84rem"><span>Level ' + esc(r.level) + '</span><span class="muted">' + num(r.resources) + ' files</span></div>' +
+        '<div class="bar-track" style="margin-top:3px"><span class="bar-fill" style="display:block;width:' + Math.max(2, (r.resources / maxLevel) * 100) + '%"></span></div>' +
+        '<div class="muted" style="font-size:.72rem;margin-top:1px">' + num(r.downloads) + ' downloads all time</div></div>'
+      ).join('') + '</div>' : '<p class="empty">No files yet.</p>';
+      $('by-type').innerHTML = barList(d.by_filetype, 'ext', 'resources', { color: 'teal', label: r => String(r.ext).toUpperCase() });
+
+      // departments: files and downloads side by side
+      const maxFiles = Math.max.apply(null, d.by_department.map(r => Number(r.resources))) || 1;
+      const maxDl = Math.max.apply(null, d.by_department.map(r => Number(r.downloads))) || 1;
+      $('by-dept').innerHTML = d.by_department.length ? '<div class="bars">' + d.by_department.map(r =>
+        '<div><div style="display:flex;justify-content:space-between;font-size:.84rem"><span>' + esc(r.name) + '</span><span class="muted">' + num(r.resources) + ' files' + (Number(r.pending) ? ' · ' + r.pending + ' waiting' : '') + '</span></div>' +
+        '<div class="bar-track" style="margin-top:3px"><span class="bar-fill" style="display:block;width:' + Math.max(2, (r.resources / maxFiles) * 100) + '%"></span></div>' +
+        '<div class="bar-track" style="margin-top:3px"><span class="bar-fill orange" style="display:block;width:' + Math.max(2, (r.downloads / maxDl) * 100) + '%"></span></div>' +
+        '<div class="muted" style="font-size:.72rem;margin-top:1px">' + num(r.downloads) + ' downloads all time' + (days !== 0 ? ' · ' + num(r.period_downloads) + ' this period' : '') + '</div></div>'
+      ).join('') + '</div>' : '<p class="empty">No departments.</p>';
+
+      $('never-sub').textContent = Number(L.never_downloaded) + ' of ' + Number(L.approved) + ' approved files have no downloads. Oldest first.';
+      $('never').innerHTML = table(
+        [{ t: 'File' }, { t: 'Age', n: 1 }],
+        d.never_downloaded.map(r => [courseCell(r), r.days_old + ' d']),
+        'Every approved file has been downloaded at least once.');
+
+      $('by-year').innerHTML = barList(d.by_exam_year, 'exam_year', 'papers', { color: 'teal', label: r => String(r.exam_year), empty: 'No past questions yet.' });
+
+      // approvals
+      const P = d.pipeline;
+      const oldest = P.oldest_pending ? Math.floor((Date.now() - new Date(P.oldest_pending)) / 86400000) + ' days' : '-';
+      $('pipeline').innerHTML = [
+        [num(P.pending), 'waiting now'], [oldest, 'oldest waiting'],
+        [P.median_hours == null ? '-' : P.median_hours + ' h', 'median wait to approve'], [num(P.rejected), 'rejected this period']
+      ].map(s => '<div class="stat"><div class="v">' + s[0] + '</div><div class="l">' + s[1] + '</div></div>').join('');
+
+      const f = d.upload_funnel, fmax = Math.max(Number(f.signin), Number(f.started), Number(f.completed), 1);
+      const step = (label, v) => '<div class="funnel-step"><div class="top"><span>' + label + '</span><strong>' + num(v) + '</strong></div><div class="bar-track"><span class="bar-fill" style="display:block;width:' + Math.max(2, (v / fmax) * 100) + '%"></span></div></div>';
+      $('funnel').innerHTML = (Number(f.signin) + Number(f.started) + Number(f.completed))
+        ? step('Started signing in', Number(f.signin)) + step('Opened the upload form', Number(f.started)) + step('Finished an upload', Number(f.completed))
+        : '<p class="empty">No upload activity recorded in this range yet.</p>';
+
+      $('contributors').innerHTML = table(
+        [{ t: 'Student' }, { t: 'Files', n: 1 }, { t: 'Downloads', n: 1 }],
+        d.contributors.map(r => [esc(r.name), num(r.uploads), num(r.downloads)]));
+
+      $('admins').innerHTML = table(
+        [{ t: 'Admin' }, { t: 'Approved', n: 1 }, { t: 'Rejected', n: 1 }, { t: 'Deleted', n: 1 }, { t: 'Edited', n: 1 }, { t: 'Median wait', n: 1 }, { t: 'Last active' }],
+        d.admins.map(r => [esc(r.admin), num(r.approved), num(r.rejected), num(r.deleted), num(r.edited), r.median_hours == null ? '-' : r.median_hours + ' h', new Date(r.last_action).toLocaleDateString(undefined, { day: 'numeric', month: 'short' })]),
+        'No admin activity in this range.');
+
+      $('foot-note').innerHTML = 'Visitors are counted anonymously: no names, emails or IP addresses are stored. Counts for “this period” compare with the same length of time before it. Downloads “all time” come from the original counter; everything else comes from the activity log.';
+    }
+
+    init();
+  </script>
+</body>
+
+</html>

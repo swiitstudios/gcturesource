@@ -102,6 +102,27 @@ function showError(error) {
   emptyMsg.style.display = 'block';
 }
 
+// ===== Anonymous usage counting (see js/track.js). Never allowed to break the page. =====
+function track(event, props) {
+  try { if (window.gcTrack) window.gcTrack(event, props); } catch (e) { /* ignore */ }
+}
+
+let lastResultCount = 0;
+let searchTimer = null;
+let lastTrackedSearch = '';
+
+// Counts a search once the person stops typing, with how many results they got.
+function trackSearchSoon(query) {
+  clearTimeout(searchTimer);
+  const q = (query || '').replace(/\s+/g, ' ').trim().slice(0, 80);
+  // too short, or looks like it might hold a personal number (e.g. an index number): do not record
+  if (q.length < 2 || /\d{6,}/.test(q) || q === lastTrackedSearch) return;
+  searchTimer = setTimeout(function () {
+    lastTrackedSearch = q;
+    track('search', { q: q, n: lastResultCount });
+  }, 1500);
+}
+
 // ===== Render =====
 function render() {
   const query = searchInput.value.toLowerCase().trim();
@@ -135,6 +156,9 @@ function render() {
     </article>
   `;
   }).join('');
+
+  lastResultCount = list.length;
+  trackSearchSoon(query);
 
   emptyMsg.textContent = EMPTY_TEXT;
   emptyMsg.style.display = list.length === 0 ? 'block' : 'none';
@@ -199,6 +223,7 @@ function buildDepartments() {
 // ===== Filters =====
 function filterByDept(dept) {
   selectedDept = dept;
+  track('filter', { q: 'dept:' + dept });
   render();
   document.getElementById('resources').scrollIntoView();
 }
@@ -240,6 +265,7 @@ function viewFile(id) {
     showToast('This file has not been uploaded yet.');
     return;
   }
+  track('view_file', { resource_id: id });
   const url = fileUrl(r.file_path);
   const ext = getExt(r.file_path);
   if (ext === 'ppt' || ext === 'pptx') {
@@ -257,6 +283,8 @@ async function download(id) {
     showToast('This file has not been uploaded yet.');
     return;
   }
+
+  track('download', { resource_id: id });
 
   // 1. Increment download count securely via Supabase RPC
   const { error } = await db.rpc('increment_downloads', { resource_id: Number(id) });
@@ -278,6 +306,7 @@ async function download(id) {
 
 // ===== Login =====
 async function signInWithGoogle() {
+  track('signin_start');
   sessionStorage.setItem('afterLogin', 'upload');
   const { error } = await db.auth.signInWithOAuth({
     provider: 'google',
@@ -343,6 +372,7 @@ async function openModal() {
   }
 
   // 3. Ready -> show the upload form
+  track('upload_start');
   show('upload-modal');
 }
 
@@ -461,6 +491,7 @@ async function handleUpload(event) {
     return;
   }
 
+  track('upload_done');
   form.reset();
   closeModal();
   showToast('Thanks! Your file will appear once it is reviewed.');
@@ -482,6 +513,14 @@ function showToast(message) {
   toast.classList.add('show');
   setTimeout(() => toast.classList.remove('show'), 3500);
 }
+
+// Count use of the Level and Year filters (past questions page)
+['filter-level', 'filter-year'].forEach(function (id) {
+  const el = document.getElementById(id);
+  if (el) el.addEventListener('change', function () {
+    if (el.value !== 'ALL') track('filter', { q: (id === 'filter-level' ? 'level:' : 'year:') + el.value });
+  });
+});
 
 // ===== Start =====
 db.auth.onAuthStateChange(function (event, session) {
