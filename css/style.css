@@ -315,8 +315,23 @@ button {
 
 .card-actions {
   display: flex;
+  flex-wrap: wrap;
   gap: 10px;
   margin-top: 10px;
+}
+
+.card-actions a.btn.btn-learn {
+  flex: 1 1 100%;
+  display: block;
+  text-align: center;
+  text-decoration: none;
+  background: transparent;
+  color: var(--blue);
+  border: 1.5px solid var(--blue);
+}
+
+.card-actions a.btn.btn-learn:hover {
+  background: #e7edf8;
 }
 
 .card-actions .btn {
