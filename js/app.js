@@ -123,6 +123,12 @@ function trackSearchSoon(query) {
   }, 1500);
 }
 
+// ===== Learn with AI: opens the tutor on this course =====
+function learnUrl(r) {
+  return 'https://learn.gcturesource.com/?c=' + encodeURIComponent(r.course_code) +
+    '&t=' + encodeURIComponent(r.course_title) + (IS_PQ ? '&k=pq' : '');
+}
+
 // ===== Render =====
 function render() {
   const query = searchInput.value.toLowerCase().trim();
@@ -152,6 +158,7 @@ function render() {
       <div class="card-actions">
         <button class="btn btn-light" onclick="viewFile(${r.id})">View</button>
         <button class="btn" onclick="download(${r.id})">Download</button>
+        <a class="btn btn-learn" href="${learnUrl(r)}" target="_blank" rel="noopener">Learn with AI</a>
       </div>
     </article>
   `;
