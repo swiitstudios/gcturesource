@@ -259,6 +259,22 @@
       </div>
       <div class="card" style="margin-top:16px"><h2>Filters used</h2><p class="sub">Which departments, levels and years students narrow down to</p><div id="filters"></div></div>
 
+      <p class="section-title">AI tutor</p>
+      <div id="tutor-note" class="note hidden"></div>
+      <div id="tutor-wrap">
+        <div class="kpis" id="tutor-kpis"></div>
+        <div class="card" style="margin-top:16px">
+          <h2>Questions asked</h2>
+          <p class="sub" id="tutor-sub">Questions students asked the tutor, and how many students asked them</p>
+          <div class="chart-box"><canvas id="chart-tutor"></canvas></div>
+        </div>
+        <div class="grid g2" style="margin-top:16px">
+          <div class="card"><h2>What students ask the tutor</h2><p class="sub">Most common questions (a number in brackets is how many library files were suggested on average)</p><div id="tutor-top"></div></div>
+          <div class="card"><h2>Asked, but no file in the library</h2><p class="sub">The tutor answered these without finding a matching slide or past question. Good things to ask for.</p><div id="tutor-gaps"></div></div>
+        </div>
+        <div class="card" style="margin-top:16px"><h2>How much each student uses it</h2><p class="sub">Students who asked in this period</p><div id="tutor-mix"></div></div>
+      </div>
+
       <p class="section-title">The library</p>
       <div class="grid g3">
         <div class="card"><h2>Library size</h2><p class="sub">Approved files right now</p><div class="stats" id="library"></div></div>
@@ -343,9 +359,10 @@
     async function load() {
       const token = ++loadToken;
       if ($('view-dash').classList.contains('hidden')) view('loading');
-      const [stats, refs] = await Promise.all([
+      const [stats, refs, tutor] = await Promise.all([
         db.rpc('dashboard_stats', { p_days: days }),
-        db.rpc('referral_report')
+        db.rpc('referral_report'),
+        db.rpc('tutor_stats', { p_days: days })
       ]);
       if (token !== loadToken) return;
 
@@ -360,6 +377,7 @@
         return;
       }
       render(stats.data, refs.error ? [] : (refs.data || []));
+      renderTutor(tutor);
       view('dash');
     }
 
@@ -647,6 +665,62 @@
         'No admin activity in this range.');
 
       $('foot-note').innerHTML = 'Visitors are counted anonymously: no names, emails or IP addresses are stored. Counts for “this period” compare with the same length of time before it. Downloads “all time” come from the original counter; everything else comes from the activity log.';
+    }
+
+    function renderTutor(res) {
+      const wrap = $('tutor-wrap'), note = $('tutor-note');
+      if (res.error || !res.data) {
+        wrap.classList.add('hidden');
+        note.classList.remove('hidden');
+        note.innerHTML = '<strong>The AI tutor numbers are not installed yet.</strong> Run sql/tutor.sql in the Supabase SQL Editor, then refresh this page.';
+        return;
+      }
+      const t = res.data, K = t.kpi;
+      wrap.classList.remove('hidden');
+      if (!t.first_event) {
+        note.classList.remove('hidden');
+        note.innerHTML = 'Nothing from the tutor has been recorded yet. Make sure the latest tutor Worker is deployed, then ask it a question.';
+      } else {
+        const since = new Date(t.first_event);
+        const spanDays = (Date.now() - since) / 86400000;
+        if (days === 0 || spanDays < days) {
+          note.classList.remove('hidden');
+          note.innerHTML = 'Tutor history started on <strong>' + since.toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' }) + '</strong>, so these numbers cover less than the range you picked.';
+        } else note.classList.add('hidden');
+      }
+
+      $('tutor-kpis').innerHTML =
+        kpiCard('Questions asked', K.asks) + kpiCard('Students', K.students) +
+        kpiCard('Answers with a library file', K.with_files) + kpiCard('Answers with no file', K.no_files) +
+        kpiCard('Tutor errors', K.failed, { badUp: true }) + kpiCard('Daily AI budget used up', K.budget_hits, { badUp: true });
+
+      const labels = t.series.map(p => shortDate(p.t, t.bucket));
+      chart('chart-tutor', {
+        type: 'bar',
+        data: {
+          labels,
+          datasets: [
+            { label: 'Questions', data: t.series.map(p => p.asks), backgroundColor: '#0b4fc4', borderRadius: 3 },
+            { label: 'Students', data: t.series.map(p => p.students), backgroundColor: '#0e7c72', borderRadius: 3 },
+            { label: 'Errors', data: t.series.map(p => p.failed), backgroundColor: '#c62828', borderRadius: 3 }
+          ]
+        },
+        options: baseOptions
+      });
+
+      $('tutor-top').innerHTML = barList(t.top_questions, 'q', 'asks', {
+        label: r => r.q + ' (' + r.avg_files + ')', empty: 'No questions recorded in this range yet.' });
+      $('tutor-gaps').innerHTML = barList(t.no_file_questions, 'q', 'asks', {
+        color: 'orange', empty: 'Every question so far had a matching file, or none were asked.' });
+
+      const u = t.usage_mix || {};
+      const mixRows = [
+        { name: 'Asked once', n: Number(u.one || 0) },
+        { name: 'Asked 2 to 9 times', n: Number(u.few || 0) },
+        { name: 'Asked 10 or more times', n: Number(u.many || 0) }
+      ];
+      $('tutor-mix').innerHTML = (mixRows[0].n + mixRows[1].n + mixRows[2].n)
+        ? barList(mixRows, 'name', 'n', { color: 'teal' }) : '<p class="empty">No students recorded in this range yet.</p>';
     }
 
     init();
