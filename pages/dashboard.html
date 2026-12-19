@@ -359,10 +359,11 @@
     async function load() {
       const token = ++loadToken;
       if ($('view-dash').classList.contains('hidden')) view('loading');
-      const [stats, refs, tutor] = await Promise.all([
+      const [stats, refs, tutor, tcache] = await Promise.all([
         db.rpc('dashboard_stats', { p_days: days }),
         db.rpc('referral_report'),
-        db.rpc('tutor_stats', { p_days: days })
+        db.rpc('tutor_stats', { p_days: days }),
+        db.rpc('tutor_cache_stats', { p_days: days })
       ]);
       if (token !== loadToken) return;
 
@@ -377,7 +378,7 @@
         return;
       }
       render(stats.data, refs.error ? [] : (refs.data || []));
-      renderTutor(tutor);
+      renderTutor(tutor, tcache);
       view('dash');
     }
 
@@ -667,7 +668,16 @@
       $('foot-note').innerHTML = 'Visitors are counted anonymously: no names, emails or IP addresses are stored. Counts for “this period” compare with the same length of time before it. Downloads “all time” come from the original counter; everything else comes from the activity log.';
     }
 
-    function renderTutor(res) {
+    // Answers that came from the saved answers (no AI used). Shown only once sql/tutor-cache.sql has been run.
+    function cacheCard(K, cacheRes) {
+      if (!cacheRes || cacheRes.error || !cacheRes.data || !cacheRes.data.hits) return '';
+      const h = cacheRes.data.hits;
+      const asks = Number(K.asks.cur || 0);
+      const pct = asks ? Math.round((Number(h.cur || 0) / asks) * 100) : 0;
+      return kpiCard('Answered from cache (' + pct + '%)', h);
+    }
+
+    function renderTutor(res, cacheRes) {
       const wrap = $('tutor-wrap'), note = $('tutor-note');
       if (res.error || !res.data) {
         wrap.classList.add('hidden');
@@ -692,7 +702,8 @@
       $('tutor-kpis').innerHTML =
         kpiCard('Questions asked', K.asks) + kpiCard('Students', K.students) +
         kpiCard('Answers with a library file', K.with_files) + kpiCard('Answers with no file', K.no_files) +
-        kpiCard('Tutor errors', K.failed, { badUp: true }) + kpiCard('Daily AI budget used up', K.budget_hits, { badUp: true });
+        kpiCard('Tutor errors', K.failed, { badUp: true }) + kpiCard('Daily AI budget used up', K.budget_hits, { badUp: true }) +
+        cacheCard(K, cacheRes);
 
       const labels = t.series.map(p => shortDate(p.t, t.bucket));
       chart('chart-tutor', {
