@@ -27,6 +27,7 @@
   <title>GCTU Resource - Stop Hunting For Slides</title>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700&display=swap">
   <link rel="stylesheet" href="/css/style.css">
+  <script src="/js/theme.js"></script>
   <link rel="shortcut icon" href="logo.png" type="image/x-icon">
 </head>
 
@@ -35,7 +36,7 @@
   <!-- Header -->
   <header class="site-header">
     <div class="container header-inner">
-      <a href="#" class="logo" onclick="clearFilter()">
+      <a href="/" class="logo" onclick="clearFilter()">
         <span class="logo-icon">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"
             stroke-linejoin="round">
@@ -46,27 +47,35 @@
         GCTU Resource
       </a>
 
-      <nav class="nav" id="nav">
-        <a href="#departments">Departments</a>
+      <nav class="nav" id="nav" aria-label="Main">
+        <a href="/" class="active" aria-current="page">Slides</a>
         <a href="/pages/past-questions.html">Past Questions</a>
         <a href="https://learn.gcturesource.com">Learn</a>
         <a href="/pages/about.html">About</a>
-        <button class="btn" onclick="openModal()">Upload</button>
       </nav>
 
-      <button class="menu-btn" onclick="toggleMenu()" aria-label="Menu">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round">
-          <path d="M3 6h18M3 12h18M3 18h18" />
-        </svg>
-      </button>
+      <div class="header-actions">
+        <button type="button" class="btn btn-upload" onclick="openModal()" aria-label="Upload"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M12 16V4M7 9l5-5 5 5M4 20h16"/></svg><span>Upload</span></button>
+        <div id="account"></div>
+        <button class="menu-btn" onclick="document.getElementById('nav').classList.toggle('open')" aria-label="Menu">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round">
+            <path d="M3 6h18M3 12h18M3 18h18" />
+          </svg>
+        </button>
+      </div>
     </div>
   </header>
 
   <!-- Hero -->
   <section class="hero">
     <div class="container">
-      <h1>Stop Hunting For Slides</h1>
-      <p>All GCTU lecture slides, videos and past questions in one place. From L100 to L400, all departments.</p>
+      <h1>Lecture Slides &amp; Materials</h1>
+      <p>Lecture slides for every GCTU department, from L100 to L400. Free to view and download.</p>
+
+      <nav class="type-switch" aria-label="Choose what to browse">
+        <a href="/" class="active" aria-current="page"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19V5a2 2 0 0 1 2-2h13v16H6a2 2 0 0 0-2 2z"/><path d="M8 7h7M8 11h7"/></svg>Lecture Slides</a>
+        <a href="/pages/past-questions.html"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M9 13h6M9 17h6"/></svg>Past Questions</a>
+      </nav>
 
       <div class="search-box">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round">
@@ -83,7 +92,7 @@
 
     <!-- Departments -->
     <section id="departments">
-      <h2 class="section-title">Browse by Department</h2>
+      <h2 class="section-title">Browse Lecture Slides by Department</h2>
       <div id="dept-container"><p class="empty" style="display:block">Loading programmes...</p></div>
     </section>
 
@@ -193,6 +202,7 @@
   <script src="js/ref.js"></script>
   <script src="js/track.js"></script>
   <script src="js/app.js"></script>
+  <script src="js/shell.js"></script>
 </body>
 
 </html>
