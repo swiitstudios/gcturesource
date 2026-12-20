@@ -211,7 +211,7 @@ function buildDepartments() {
 
   document.getElementById('dept-container').innerHTML = faculties.map(f => `
     <details class="faculty-group">
-      <summary><span class="faculty-name">${esc(f)}</span><span class="faculty-count"></span></summary>
+      <summary><span class="faculty-name"><span class="faculty-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19V5a2 2 0 0 1 2-2h13v16H6a2 2 0 0 0-2 2z"/><path d="M8 7h7M8 11h7"/></svg></span>${esc(f)}</span><span class="faculty-count"></span></summary>
       <div class="dept-grid">
         ${byFaculty[f].map(d => `
           <button class="dept-card" data-dept="${esc(d.name)}" onclick="filterByDept(this.dataset.dept)">
@@ -334,20 +334,7 @@ async function signOut() {
 function closeLogin() { hide('login-modal'); }
 function closeProfile() { hide('profile-modal'); }
 
-// Show a "Sign out" link in the menu only when logged in
-function updateAuthUI(session) {
-  let link = document.getElementById('signout-link');
-  if (session && !link) {
-    link = document.createElement('a');
-    link.id = 'signout-link';
-    link.href = '#';
-    link.textContent = 'Sign out';
-    link.onclick = function (e) { e.preventDefault(); signOut(); };
-    nav.appendChild(link);
-  } else if (!session && link) {
-    link.remove();
-  }
-}
+// (The sign in / sign out buttons now live in the profile menu: see js/shell.js)
 
 // ===== Upload flow: login -> profile -> upload form =====
 async function openModal() {
@@ -531,18 +518,23 @@ function showToast(message) {
 
 // ===== Start =====
 db.auth.onAuthStateChange(function (event, session) {
-  updateAuthUI(session);
+  // forget the cached profile when someone signs out, so the next person is asked for theirs
+  if (!session) currentProfile = null;
 });
 
 async function init() {
   buildYearOptions();
   loadData();
   const { data } = await db.auth.getSession();
-  updateAuthUI(data.session);
 
-  // Came back from Google? Continue to the upload flow.
-  if (data.session && sessionStorage.getItem('afterLogin') === 'upload') {
-    sessionStorage.removeItem('afterLogin');
+  // Came back from Google after pressing Upload? Continue to the upload flow.
+  const after = sessionStorage.getItem('afterLogin');
+  if (after) sessionStorage.removeItem('afterLogin');
+  if (data.session && after === 'upload') {
+    openModal();
+  } else if (location.hash === '#upload') {
+    // e.g. the Upload button on the About page
+    history.replaceState(null, '', location.pathname + location.search);
     openModal();
   }
 }

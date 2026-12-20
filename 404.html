@@ -5,6 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>404 - Page Not Found | GCTU Resource</title>
   <link rel="shortcut icon" href="logo.png" type="image/x-icon">
+  <script src="/js/theme.js"></script>
   <style>
     :root {
       --primary-blue: #1a56db;
@@ -12,6 +13,22 @@
       --text-dark: #0f172a;
       --text-muted: #475569;
       --bg-light: #f8fafc;
+      --surface: #ffffff;
+      --line: #e2e8f0;
+      --heading: #0d2538;
+      color-scheme: light;
+    }
+
+    :root[data-theme="dark"] {
+      --primary-blue: #2f6bdc;
+      --hero-bg: #14223f;
+      --text-dark: #e4e9f5;
+      --text-muted: #a3aec9;
+      --bg-light: #0e1320;
+      --surface: #171e30;
+      --line: #34405f;
+      --heading: #e8eeff;
+      color-scheme: dark;
     }
 
     * {
@@ -31,12 +48,12 @@
 
     /* Top Nav */
     header {
-      background: #ffffff;
+      background: var(--surface);
       padding: 1rem 5%;
       display: flex;
       justify-content: space-between;
       align-items: center;
-      border-bottom: 1px solid #e2e8f0;
+      border-bottom: 1px solid var(--line);
     }
 
     .logo {
@@ -46,7 +63,7 @@
       text-decoration: none;
       font-size: 1.25rem;
       font-weight: 700;
-      color: #0d2538;
+      color: var(--heading);
     }
 
     .logo-icon {
@@ -105,7 +122,7 @@
     h1 {
       font-size: 2.25rem;
       font-weight: 800;
-      color: #0d2538;
+      color: var(--heading);
       margin-bottom: 0.75rem;
     }
 
@@ -139,10 +156,10 @@
 
     /* Footer */
     footer {
-      background: #ffffff;
+      background: var(--surface);
       padding: 1.5rem;
       text-align: center;
-      border-top: 1px solid #e2e8f0;
+      border-top: 1px solid var(--line);
       font-size: 0.9rem;
       color: var(--text-muted);
     }
@@ -167,7 +184,7 @@
       GCTU Resource
     </a>
     <nav>
-      <a href="/#departments">Departments</a>
+      <a href="/">Slides</a>
       <a href="/pages/past-questions.html">Past Questions</a>
       <a href="https://learn.gcturesource.com">Learn</a>
       <a href="/pages/about.html">About</a>
