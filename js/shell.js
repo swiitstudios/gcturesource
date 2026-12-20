@@ -12,6 +12,11 @@
   var host = document.getElementById('account');
   if (!host) return;
 
+  // Safe defaults: if an old style.css is still cached, the menu stays hidden and icons stay small
+  var safe = document.createElement('style');
+  safe.textContent = '.account-menu{display:none}.account-menu.open{display:block;position:absolute;right:0;top:48px;width:290px;max-width:calc(100vw - 24px);background:#fff;border:1px solid #ccc;border-radius:12px;padding:14px;z-index:40}.account-btn svg,.account-menu svg{width:20px;height:20px}.account-btn{width:40px;height:40px;border-radius:50%;border:0;overflow:hidden}';
+  document.head.insertBefore(safe, document.head.firstChild);
+
   var client = null;     // Supabase client, if this page has one
   var session = null;
   var btn, menu;
