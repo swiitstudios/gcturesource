@@ -26,8 +26,8 @@
   <link rel="canonical" href="https://gcturesource.com/">
   <title>GCTU Resource - Stop Hunting For Slides</title>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700&display=swap">
-  <link rel="stylesheet" href="/css/style.css?v=20261220">
-  <script src="/js/theme.js?v=20261220"></script>
+  <link rel="stylesheet" href="/css/style.css?v=20261223">
+  <script src="/js/theme.js?v=20261223"></script>
   <link rel="shortcut icon" href="logo.png" type="image/x-icon">
 </head>
 
@@ -99,8 +99,13 @@
     <!-- Latest Resources -->
     <section id="resources" class="resources">
       <div class="resources-head">
-        <h2 class="section-title">Latest Resources</h2>
+        <h2 class="section-title">Lecture Slides</h2>
         <button class="clear-filter" id="clear-filter" onclick="clearFilter()">Show all ✕</button>
+      </div>
+
+      <div class="view-switch" role="group" aria-label="How to sort the slides">
+        <button type="button" data-view="course" onclick="setView('course')" aria-pressed="true">By course</button>
+        <button type="button" data-view="latest" onclick="setView('latest')" aria-pressed="false">Latest uploads</button>
       </div>
 
       <div class="resource-grid" id="resource-grid"></div>
@@ -198,11 +203,11 @@
 
   <!-- Supabase library, then your keys, then the app -->
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.0/dist/umd/supabase.js"></script>
-  <script src="js/config.js?v=20261220"></script>
-  <script src="js/ref.js?v=20261220"></script>
-  <script src="js/track.js?v=20261220"></script>
-  <script src="js/app.js?v=20261220"></script>
-  <script src="js/shell.js?v=20261220"></script>
+  <script src="js/config.js?v=20261223"></script>
+  <script src="js/ref.js?v=20261223"></script>
+  <script src="js/track.js?v=20261223"></script>
+  <script src="js/app.js?v=20261223"></script>
+  <script src="js/shell.js?v=20261223"></script>
 </body>
 
 </html>

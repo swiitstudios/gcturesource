@@ -123,10 +123,98 @@ function trackSearchSoon(query) {
   }, 1500);
 }
 
-// ===== Learn with AI: opens the tutor on this course =====
-function learnUrl(r) {
+// ===== AI buttons: open the tutor on this course =====
+// mode: '' = learn, 'quiz' = quiz me (slides), 'solve' = work through the paper (past questions)
+function learnUrl(r, mode) {
   return 'https://learn.gcturesource.com/?c=' + encodeURIComponent(r.course_code) +
-    '&t=' + encodeURIComponent(r.course_title) + (IS_PQ ? '&k=pq' : '');
+    '&t=' + encodeURIComponent(r.course_title) + (IS_PQ ? '&k=pq' : '') + (mode ? '&m=' + mode : '');
+}
+
+function aiButtons(r) {
+  const link = (mode, text, extra) =>
+    `<a class="btn btn-learn${extra}" href="${esc(learnUrl(r, mode))}" target="_blank" rel="noopener">${text}</a>`;
+  if (IS_PQ) return link('solve', 'Solve with AI', '');
+  return link('', 'Learn with AI', ' btn-half') + link('quiz', 'Quiz with AI', ' btn-half');
+}
+
+// ===== Group slides by course =====
+// Uploaders don't always type a real course code (some files have a chapter number such as
+// "tCh05"), and titles start with a part number ("P5. Discrete Math"). So a file is grouped by
+// its course code when it has a real one (letters + 3 digits), otherwise by its subject name.
+let slideView = 'course';   // 'course' or 'latest'
+const openCourses = new Map(); // course key -> did the student open or close it
+const PART_WORDS = '(?:chapter|ch|lecture|lec|week|unit|topic|module|part|slides?|p)';
+
+function courseCode(r) {
+  const m = /^\s*([a-z]{2,6})[\s\-_]*(\d{3})(?!\d)/i.exec(r.course_code || '');
+  return m ? (m[1] + ' ' + m[2]).toUpperCase() : '';
+}
+
+// "P5. Discrete Math" -> "Discrete Math"
+function subjectName(title) {
+  return String(title || '')
+    .replace(new RegExp('^\\s*(?:' + PART_WORDS + '[\\s._-]*\\d+[a-z]?\\b|\\d+(?=[.)]))[\\s.:)_–-]*', 'i'), '')
+    .replace(new RegExp('[\\s,(_–-]*\\b' + PART_WORDS + '[\\s._-]*\\d+\\)?\\s*$', 'i'), '')
+    .trim();
+}
+
+// Spelling differences that should not split a course in two
+function subjectKey(name) {
+  return name.toLowerCase()
+    .replace(/&/g, ' and ')
+    .replace(/\bmaths?\b/g, 'mathematics')
+    .replace(/\bintro\b/g, 'introduction')
+    .replace(/[^a-z0-9]+/g, ' ')
+    .trim();
+}
+
+// Part / chapter number, so files read 1, 2, 3... inside a course
+function partNumber(r) {
+  const re = new RegExp('(?:^|[^a-z])t?' + PART_WORDS + '[\\s._-]*(\\d{1,2})(?!\\d)', 'i');
+  const m = re.exec(r.course_title || '') || re.exec(r.course_code || '') || /^\s*(\d{1,2})[.)]/.exec(r.course_title || '');
+  return m ? Number(m[1]) : 999;
+}
+
+function mostCommon(values) {
+  const count = {};
+  values.filter(Boolean).forEach(v => { count[v] = (count[v] || 0) + 1; });
+  return Object.keys(count).sort((a, b) => count[b] - count[a] || b.length - a.length)[0] || '';
+}
+
+function groupByCourse(list) {
+  const groups = new Map();
+  const add = (key, code, r) => {
+    if (!groups.has(key)) groups.set(key, { key, code, files: [] });
+    groups.get(key).files.push(r);
+  };
+
+  // 1. Files with a real course code
+  list.filter(courseCode).forEach(r => add(courseCode(r), courseCode(r), r));
+  const coded = [...groups.values()];
+
+  // 2. The rest join a coded course with the same subject name (same department first)
+  list.filter(r => !courseCode(r)).forEach(r => {
+    const subject = subjectKey(subjectName(r.course_title));
+    const same = f => subject && subjectKey(subjectName(f.course_title)) === subject;
+    const match = coded.find(g => g.files.some(f => same(f) && f.departments.name === r.departments.name)) ||
+      coded.find(g => g.files.some(same));
+    if (match) match.files.push(r);
+    else add('name:' + (subject || subjectKey(r.course_code)), '', r);
+  });
+
+  return [...groups.values()].map(g => {
+    const name = mostCommon(g.files.map(f => subjectName(f.course_title)));
+    g.label = [g.code, name].filter(Boolean).join(' - ') || g.files[0].course_code;
+    g.levels = [...new Set(g.files.map(f => Number(f.level)))].sort((a, b) => a - b);
+    g.files.sort((a, b) => partNumber(a) - partNumber(b) ||
+      a.course_title.localeCompare(b.course_title, undefined, { numeric: true }));
+    return g;
+  }).sort((a, b) => a.levels[0] - b.levels[0] || a.label.localeCompare(b.label, undefined, { numeric: true }));
+}
+
+function setView(view) {
+  slideView = view;
+  render();
 }
 
 // ===== Render =====
@@ -146,7 +234,7 @@ function render() {
     return matchesText && matchesDept && matchesLevel && matchesYear;
   });
 
-  grid.innerHTML = list.map(r => {
+  const card = r => {
     const ext = getExt(r.file_path);
     const t = ALLOWED_EXT[ext] || ALLOWED_EXT.pdf;
     return `
@@ -158,11 +246,36 @@ function render() {
       <div class="card-actions">
         <button class="btn btn-light" onclick="viewFile(${r.id})">View</button>
         <button class="btn" onclick="download(${r.id})">Download</button>
-        <a class="btn btn-learn" href="${learnUrl(r)}" target="_blank" rel="noopener">Learn with AI</a>
+        ${aiButtons(r)}
       </div>
     </article>
   `;
-  }).join('');
+  };
+
+  const grouped = !IS_PQ && slideView === 'course';
+  grid.className = grouped ? 'course-list' : 'resource-grid';
+
+  if (grouped) {
+    const groups = groupByCourse(list);
+    grid.innerHTML = groups.map(g => {
+      // Searching opens every match; otherwise remember what the student opened
+      const open = query ? true : (openCourses.has(g.key) ? openCourses.get(g.key) : groups.length === 1);
+      return `
+    <details class="course-group" data-course="${esc(g.key).replace(/"/g, '&quot;')}"${open ? ' open' : ''}>
+      <summary>
+        <span class="course-name">${esc(g.label)}</span>
+        <span class="course-count">Level ${esc(g.levels.join(', '))} • ${g.files.length} file${g.files.length === 1 ? '' : 's'}</span>
+      </summary>
+      <div class="resource-grid">${g.files.map(card).join('')}</div>
+    </details>`;
+    }).join('');
+  } else {
+    grid.innerHTML = list.map(card).join('');
+  }
+
+  document.querySelectorAll('.view-switch button').forEach(b => {
+    b.setAttribute('aria-pressed', b.dataset.view === slideView);
+  });
 
   lastResultCount = list.length;
   trackSearchSoon(query);
@@ -196,6 +309,12 @@ function render() {
     if (group.querySelector('.dept-card.active')) group.open = true;
   });
 }
+
+// Remember which courses are open while the list redraws
+grid.addEventListener('click', function (e) {
+  const summary = e.target.closest('.course-group > summary');
+  if (summary) openCourses.set(summary.parentElement.dataset.course, !summary.parentElement.open);
+});
 
 // ===== Build faculty groups + upload dropdown from the departments table =====
 function buildDepartments() {

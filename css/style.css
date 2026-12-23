@@ -1438,3 +1438,93 @@ button {
   font-size: 0.8rem;
   font-weight: 600;
 }
+
+/* ===== Slides: sort by course ===== */
+/* Two even columns: View | Download, then Learn | Quiz */
+.card-actions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+}
+
+.card-actions a.btn.btn-learn {
+  grid-column: 1 / -1;
+}
+
+.card-actions a.btn.btn-learn.btn-half {
+  grid-column: auto;
+  white-space: nowrap;
+}
+
+.view-switch {
+  display: flex;
+  gap: 8px;
+  margin-bottom: 16px;
+}
+
+.view-switch button {
+  padding: 8px 16px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--surface);
+  color: var(--navy);
+  font-family: inherit;
+  font-size: 0.85rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.view-switch button[aria-pressed="true"] {
+  background: var(--chip);
+  border-color: var(--link);
+  color: var(--link);
+}
+
+.course-list {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.course-group > summary {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 16px 18px;
+  background: var(--surface);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow);
+  cursor: pointer;
+  list-style: none;
+}
+
+.course-group > summary::-webkit-details-marker {
+  display: none;
+}
+
+.course-group > summary::after {
+  content: '+';
+  font-size: 1.4rem;
+  color: var(--link);
+}
+
+.course-group[open] > summary::after {
+  content: '\2212';
+}
+
+.course-name {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  font-weight: 600;
+  color: var(--navy);
+}
+
+.course-count {
+  white-space: nowrap;
+  font-size: 0.8rem;
+  color: var(--muted);
+}
+
+.course-group > .resource-grid {
+  margin: 12px 0 8px;
+}
