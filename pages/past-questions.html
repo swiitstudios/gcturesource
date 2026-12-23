@@ -100,7 +100,7 @@
     <!-- Latest Resources -->
     <section id="resources" class="resources">
       <div class="resources-head">
-        <h2 class="section-title">Latest Past Questions</h2>
+        <h2 class="section-title">Past Questions</h2>
         <button class="clear-filter" id="clear-filter" onclick="clearFilter()">Show all ✕</button>
       </div>
 
@@ -115,6 +115,11 @@
         <select id="filter-year" onchange="render()" aria-label="Year">
           <option value="ALL">All years</option>
         </select>
+      </div>
+
+      <div class="view-switch" role="group" aria-label="How to sort the papers">
+        <button type="button" data-view="course" onclick="setView('course')" aria-pressed="true">By course</button>
+        <button type="button" data-view="latest" onclick="setView('latest')" aria-pressed="false">Latest uploads</button>
       </div>
 
       <div class="resource-grid" id="resource-grid"></div>
