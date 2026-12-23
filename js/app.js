@@ -278,6 +278,8 @@ function render() {
     grid.innerHTML = list.map(card).join('');
   }
 
+  if (window.placeSponsors) window.placeSponsors();
+
   document.querySelectorAll('.view-switch button').forEach(b => {
     b.setAttribute('aria-pressed', b.dataset.view === listView);
   });

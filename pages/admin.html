@@ -133,8 +133,21 @@
             margin: 10px 0 4px;
         }
 
+        #sponsor-form label {
+            display: block;
+            font-size: .85rem;
+            font-weight: 600;
+            margin: 10px 0 4px;
+        }
+
+        #sponsor-form button {
+            margin-top: 14px;
+        }
+
         .modal-box input,
-        .modal-box select {
+        .modal-box select,
+        #sponsor-form input,
+        #sponsor-form select {
             width: 100%;
             padding: 10px;
             border: 1px solid #cdd5e6;
@@ -288,6 +301,7 @@
                 <button id="tab-pending" class="active" onclick="setTab('pending')">Pending (0)</button>
                 <button id="tab-approved" onclick="setTab('approved')">Approved (0)</button>
                 <button id="tab-activity" style="display:none" onclick="setTab('activity')">Activity</button>
+                <button id="tab-sponsors" style="display:none" onclick="setTab('sponsors')">Sponsors</button>
             </div>
             <div id="list"></div>
         </div>
@@ -397,6 +411,7 @@
                 isSuper = !!(rr.data && rr.data.role === 'super');
             } catch (e) { isSuper = false; }
             document.getElementById('tab-activity').style.display = isSuper ? '' : 'none';
+            document.getElementById('tab-sponsors').style.display = isSuper ? '' : 'none';
 
             // Which uploads may I approve? (the database enforces this; this just hides the buttons)
             myId = data.session.user.id;
@@ -425,6 +440,7 @@
                 refRows = rf.error ? [] : rf.data;
                 if (rf.error) console.error(rf.error);
             }
+            if (isSuper) await loadSponsors();
             render();
         }
 
@@ -645,6 +661,7 @@
             document.getElementById('tab-pending').classList.toggle('active', t === 'pending');
             document.getElementById('tab-approved').classList.toggle('active', t === 'approved');
             document.getElementById('tab-activity').classList.toggle('active', t === 'activity');
+            document.getElementById('tab-sponsors').classList.toggle('active', t === 'sponsors');
             render();
         }
 
@@ -655,6 +672,7 @@
             document.getElementById('tab-approved').textContent = 'Approved (' + approved.length + ')';
 
             if (tab === 'activity') { renderActivity(); return; }
+            if (tab === 'sponsors') { renderSponsors(); return; }
 
             const list = tab === 'pending' ? pending : approved;
             const box = document.getElementById('list');
@@ -748,6 +766,134 @@
             if (res.error) { console.error(res.error); toast('Delete failed.'); btn.disabled = false; return; }
             toast('Deleted.');
             await load();
+        }
+
+        // ----- Sponsors (super admins only) -----
+        let sponsorRows = [];
+        let sponsorError = false;
+        const SPOTS = {
+            banner: 'Banner under search (wide picture, 1200 x 300)',
+            card: 'Card in the list (1280 x 720)',
+            about: 'About page (wide picture, 1200 x 300)'
+        };
+
+        async function loadSponsors() {
+            const res = await db.from('sponsors').select('*').order('ends', { ascending: false });
+            sponsorError = !!res.error;
+            sponsorRows = res.error ? [] : res.data;
+        }
+
+        function sponsorStatus(s) {
+            const today = new Date().toISOString().slice(0, 10);
+            if (s.ends < today) return 'Ended';
+            if (s.paused) return 'Paused';
+            return s.starts > today ? 'Booked' : 'Live now';
+        }
+
+        function renderSponsors() {
+            const box = document.getElementById('list');
+            if (sponsorError) {
+                box.innerHTML = '<div class="center">Could not load sponsors. Run sql/sponsors.sql in the Supabase SQL Editor, then refresh.</div>';
+                return;
+            }
+            const today = new Date().toISOString().slice(0, 10);
+            box.innerHTML = `
+        <form class="card" id="sponsor-form" onsubmit="addSponsor(event)">
+          <h3>Add a sponsor</h3>
+          <label for="sp-name">Business name</label>
+          <input id="sp-name" required maxlength="80">
+          <label for="sp-spot">Spot</label>
+          <select id="sp-spot">${Object.keys(SPOTS).map(k => '<option value="' + k + '">' + SPOTS[k] + '</option>').join('')}</select>
+          <label for="sp-image">Picture (JPG or PNG, under 300KB)</label>
+          <input type="file" id="sp-image" accept=".jpg,.jpeg,.png,image/jpeg,image/png" required>
+          <label for="sp-link">Where a tap goes (website or https://wa.me/233...)</label>
+          <input type="url" id="sp-link" required placeholder="https://">
+          <label for="sp-start">First day</label>
+          <input type="date" id="sp-start" required value="${today}">
+          <label for="sp-end">Last day</label>
+          <input type="date" id="sp-end" required>
+          <button type="submit" class="btn">Add sponsor</button>
+        </form>` + (sponsorRows.length ? sponsorRows.map(s => `
+        <div class="card">
+          <h3>${esc(s.name)} - ${sponsorStatus(s)}</h3>
+          <p class="meta">${esc(SPOTS[s.spot])}<br>${esc(s.starts)} to ${esc(s.ends)}<br>
+            <span style="word-break:break-all">${esc(s.link)}</span><br>
+            <span class="dl-badge">${s.views} view${s.views == 1 ? '' : 's'}</span>
+            <span class="dl-badge">${s.taps} tap${s.taps == 1 ? '' : 's'}</span></p>
+          <div class="actions">
+            <a href="${fileUrl(s.image_path)}" target="_blank" rel="noopener">See picture</a>
+            <button class="btn-edit" onclick="pauseSponsor(${s.id}, ${!s.paused})">${s.paused ? 'Resume' : 'Pause'}</button>
+            <button class="btn-red" onclick="removeSponsor(${s.id})">Delete</button>
+          </div>
+        </div>`).join('') : '<div class="center">No sponsors yet.</div>');
+        }
+
+        function sponsorProblem(error) {
+            console.error(error);
+            const m = error.message || '';
+            toast(m.includes('spot full') ? 'That spot is fully booked on some of those days.' : 'Could not save. Check the link and dates.');
+        }
+
+        async function deleteImage(path) {
+            const { data } = await db.auth.getSession();
+            try {
+                await fetch(FILES_URL + '/f/' + encodeURIComponent(path), {
+                    method: 'DELETE',
+                    headers: { Authorization: 'Bearer ' + data.session.access_token }
+                });
+            } catch (e) { console.error(e); }
+        }
+
+        async function addSponsor(event) {
+            event.preventDefault();
+            const val = id => document.getElementById(id).value.trim();
+            const file = document.getElementById('sp-image').files[0];
+            const ext = (/\.(jpe?g|png)$/i.exec(file.name) || [])[1];
+            if (!ext) { toast('The picture must be a JPG or PNG.'); return; }
+            if (file.size > 300 * 1024) { toast('The picture is over 300KB. Compress it first.'); return; }
+            if (!/^https:\/\//i.test(val('sp-link'))) { toast('The link must start with https://'); return; }
+            if (val('sp-end') < val('sp-start')) { toast('The last day is before the first day.'); return; }
+
+            const btn = event.target.querySelector('button[type="submit"]');
+            btn.disabled = true;
+            const path = Date.now() + '-sp.' + ext.toLowerCase();
+            const { data } = await db.auth.getSession();
+            let ok = false;
+            try {
+                const up = await fetch(FILES_URL + '/upload/' + path, {
+                    method: 'PUT',
+                    headers: { Authorization: 'Bearer ' + data.session.access_token, 'Content-Type': file.type },
+                    body: file
+                });
+                ok = up.ok;
+            } catch (e) { console.error(e); }
+            if (!ok) { toast('Could not upload the picture.'); btn.disabled = false; return; }
+
+            const res = await db.from('sponsors').insert({
+                name: val('sp-name'), spot: val('sp-spot'), image_path: path,
+                link: val('sp-link'), starts: val('sp-start'), ends: val('sp-end')
+            });
+            if (res.error) { await deleteImage(path); sponsorProblem(res.error); btn.disabled = false; return; }
+            toast('Sponsor added.');
+            await loadSponsors();
+            render();
+        }
+
+        async function pauseSponsor(id, paused) {
+            const res = await db.from('sponsors').update({ paused }).eq('id', id);
+            if (res.error) { sponsorProblem(res.error); return; }
+            await loadSponsors();
+            render();
+        }
+
+        async function removeSponsor(id) {
+            const s = sponsorRows.find(x => x.id === id);
+            if (!confirm('Delete "' + s.name + '" and its view and tap counts?')) return;
+            const res = await db.from('sponsors').delete().eq('id', id);
+            if (res.error) { sponsorProblem(res.error); return; }
+            await deleteImage(s.image_path);
+            await loadSponsors();
+            render();
         }
 
         init();

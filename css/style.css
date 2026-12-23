@@ -1528,3 +1528,71 @@ button {
 .course-group > .resource-grid {
   margin: 12px 0 8px;
 }
+
+/* ===== Sponsors ===== */
+.sponsor {
+  position: relative;
+  display: block;
+  overflow: hidden;
+  border-radius: var(--radius);
+  box-shadow: var(--shadow);
+  background: var(--surface);
+}
+
+.sponsor img {
+  display: block;
+  width: 100%;
+  height: auto;
+  object-fit: cover;
+}
+
+.sponsor-banner img,
+.sponsor-about img {
+  aspect-ratio: 4 / 1;
+}
+
+/* a card keeps the 16:9 picture shape; in the course list it must not stretch across the page */
+.sponsor-card {
+  width: 100%;
+  max-width: 420px;
+  align-self: center;
+  justify-self: center;
+}
+
+.sponsor-card img {
+  aspect-ratio: 16 / 9;
+}
+
+.sponsor-tag {
+  position: absolute;
+  top: 8px;
+  left: 8px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: rgba(0, 0, 0, 0.65);
+  color: #fff;
+  font-size: 0.7rem;
+  font-weight: 600;
+}
+
+#sponsor-banner {
+  margin-top: 20px;
+}
+
+#sponsor-about {
+  display: grid;
+  gap: 12px;
+}
+
+#sponsor-banner:empty,
+#sponsor-about:empty {
+  display: none;
+}
+
+/* keep wide adverts from towering over the page on big screens */
+.sponsor-banner,
+.sponsor-about {
+  max-width: 728px;
+  margin-left: auto;
+  margin-right: auto;
+}
