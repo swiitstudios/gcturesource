@@ -127,7 +127,7 @@ function trackSearchSoon(query) {
 // mode: '' = learn, 'quiz' = quiz me (slides), 'solve' = work through the paper (past questions)
 function learnUrl(r, mode) {
   return 'https://learn.gcturesource.com/?c=' + encodeURIComponent(r.course_code) +
-    '&t=' + encodeURIComponent(r.course_title) + (IS_PQ ? '&k=pq' : '') + (mode ? '&m=' + mode : '');
+    '&t=' + encodeURIComponent(r.course_title) + (IS_PQ ? '&k=pq' : '') + (mode ? '&m=' + mode : '') + '&r=' + encodeURIComponent(r.id);
 }
 
 function aiButtons(r) {
@@ -137,11 +137,11 @@ function aiButtons(r) {
   return link('', 'Learn with AI', ' btn-half') + link('quiz', 'Quiz with AI', ' btn-half');
 }
 
-// ===== Group slides by course =====
+// ===== Group files by course (slides and past questions) =====
 // Uploaders don't always type a real course code (some files have a chapter number such as
 // "tCh05"), and titles start with a part number ("P5. Discrete Math"). So a file is grouped by
 // its course code when it has a real one (letters + 3 digits), otherwise by its subject name.
-let slideView = 'course';   // 'course' or 'latest'
+let listView = 'course';     // 'course' or 'latest'
 const openCourses = new Map(); // course key -> did the student open or close it
 const PART_WORDS = '(?:chapter|ch|lecture|lec|week|unit|topic|module|part|slides?|p)';
 
@@ -206,14 +206,19 @@ function groupByCourse(list) {
     const name = mostCommon(g.files.map(f => subjectName(f.course_title)));
     g.label = [g.code, name].filter(Boolean).join(' - ') || g.files[0].course_code;
     g.levels = [...new Set(g.files.map(f => Number(f.level)))].sort((a, b) => a - b);
-    g.files.sort((a, b) => partNumber(a) - partNumber(b) ||
-      a.course_title.localeCompare(b.course_title, undefined, { numeric: true }));
+    g.files.sort(IS_PQ
+      // papers: newest exam first
+      ? (a, b) => (b.exam_year || 0) - (a.exam_year || 0) || (b.semester || 0) - (a.semester || 0) ||
+        String(a.exam_type).localeCompare(String(b.exam_type))
+      // slides: in part order
+      : (a, b) => partNumber(a) - partNumber(b) ||
+        a.course_title.localeCompare(b.course_title, undefined, { numeric: true }));
     return g;
   }).sort((a, b) => a.levels[0] - b.levels[0] || a.label.localeCompare(b.label, undefined, { numeric: true }));
 }
 
 function setView(view) {
-  slideView = view;
+  listView = view;
   render();
 }
 
@@ -252,7 +257,7 @@ function render() {
   `;
   };
 
-  const grouped = !IS_PQ && slideView === 'course';
+  const grouped = listView === 'course';
   grid.className = grouped ? 'course-list' : 'resource-grid';
 
   if (grouped) {
@@ -264,7 +269,7 @@ function render() {
     <details class="course-group" data-course="${esc(g.key).replace(/"/g, '&quot;')}"${open ? ' open' : ''}>
       <summary>
         <span class="course-name">${esc(g.label)}</span>
-        <span class="course-count">Level ${esc(g.levels.join(', '))} • ${g.files.length} file${g.files.length === 1 ? '' : 's'}</span>
+        <span class="course-count">Level ${esc(g.levels.join(', '))} • ${g.files.length} ${IS_PQ ? 'paper' : 'file'}${g.files.length === 1 ? '' : 's'}</span>
       </summary>
       <div class="resource-grid">${g.files.map(card).join('')}</div>
     </details>`;
@@ -274,7 +279,7 @@ function render() {
   }
 
   document.querySelectorAll('.view-switch button').forEach(b => {
-    b.setAttribute('aria-pressed', b.dataset.view === slideView);
+    b.setAttribute('aria-pressed', b.dataset.view === listView);
   });
 
   lastResultCount = list.length;
