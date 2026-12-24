@@ -290,8 +290,8 @@
       <p class="section-title">Uploads and approvals</p>
       <div class="grid g3">
         <div class="card"><h2>Waiting for approval</h2><p class="sub">The review queue</p><div class="stats" id="pipeline"></div></div>
-        <div class="card"><h2>Upload funnel</h2><p class="sub">This period</p><div id="funnel"></div></div>
-        <div class="card"><h2>Top contributors</h2><p class="sub">Students with the most approved files</p><div class="tbl-wrap" id="contributors"></div></div>
+        <div class="card"><h2>Upload funnel</h2><p class="sub">Uploads made on the website since tracking started. The Uploads number at the top counts every file added, including admin and earlier uploads.</p><div id="funnel"></div></div>
+        <div class="card"><h2>Top contributors</h2><p class="sub">Students with the most approved files. Downloads are all-time, so they are bigger than this period's downloads.</p><div class="tbl-wrap" id="contributors"></div></div>
       </div>
       <div class="card" style="margin-top:16px"><h2>Admin activity</h2><p class="sub">What each admin did this period</p><div class="tbl-wrap" id="admins"></div></div>
 
@@ -456,7 +456,8 @@
       }
 
       if (d.empty_searches.length) {
-        const total = d.empty_searches.reduce((a, r) => a + Number(r.searches), 0);
+        // the real total for the period (the list below only holds the 15 most common searches)
+        const total = K.empty_searches && K.empty_searches.cur != null ? Number(K.empty_searches.cur) : d.empty_searches.reduce((a, r) => a + Number(r.searches), 0);
         const top = d.empty_searches.slice(0, 3).map(r => '“' + esc(r.q) + '” (' + r.searches + ')').join(', ');
         out.push({ lvl: 'warn', ic: '🔎', t: '<strong>' + total + ' search' + (total == 1 ? '' : 'es') + ' found nothing.</strong> Most often: ' + top + '. Ask for these uploads.', w: 8 });
       }
@@ -484,7 +485,7 @@
 
       if (d.top_period.length && Number(d.top_period[0].downloads) > 0) {
         const t = d.top_period[0];
-        out.push({ lvl: '', ic: '⭐', t: '<strong>Most downloaded:</strong> ' + esc(t.course_code) + ' ' + esc(t.course_title) + ' (' + t.downloads + ' download' + (t.downloads == 1 ? '' : 's') + ').', w: 3 });
+        out.push({ lvl: '', ic: '⭐', t: '<strong>Most downloaded this period:</strong> ' + esc(t.course_code) + ' ' + esc(t.course_title) + ' (' + t.downloads + ' download' + (t.downloads == 1 ? '' : 's') + ').', w: 3 });
       }
 
       if (P.median_hours != null) {
@@ -657,7 +658,7 @@
         : '<p class="empty">No upload activity recorded in this range yet.</p>';
 
       $('contributors').innerHTML = table(
-        [{ t: 'Student' }, { t: 'Files', n: 1 }, { t: 'Downloads', n: 1 }],
+        [{ t: 'Student' }, { t: 'Files', n: 1 }, { t: 'Downloads (all time)', n: 1 }],
         d.contributors.map(r => [esc(r.name), num(r.uploads), num(r.downloads)]));
 
       $('admins').innerHTML = table(
