@@ -297,11 +297,17 @@
 
         <!-- Admin dashboard -->
         <div class="hidden" id="view-admin">
+            <div id="trash-alert" class="card hidden" style="border-left:4px solid #d93025">
+                <p class="meta" style="margin:0"><strong id="trash-alert-text"></strong></p>
+                <div class="actions" style="margin-top:8px"><button class="btn-red" onclick="setTab('trash')">Review in Trash</button></div>
+            </div>
             <div class="tabs">
                 <button id="tab-pending" class="active" onclick="setTab('pending')">Pending (0)</button>
                 <button id="tab-approved" onclick="setTab('approved')">Approved (0)</button>
                 <button id="tab-activity" style="display:none" onclick="setTab('activity')">Activity</button>
                 <button id="tab-sponsors" style="display:none" onclick="setTab('sponsors')">Sponsors</button>
+                <button id="tab-trash" style="display:none" onclick="setTab('trash')">Trash (0)</button>
+                <button id="tab-edits" style="display:none" onclick="setTab('edits')">Edits</button>
             </div>
             <div id="list"></div>
         </div>
@@ -377,6 +383,10 @@
         let rules = null;   // who this admin may approve; loaded from the database in init()
         let logRows = [];
         let refRows = [];
+        let trashRows = [];
+        let trashMissing = false;
+        let editRows = [];
+        let editsMissing = false;
 
         function esc(t) { const d = document.createElement('div'); d.textContent = t == null ? '' : t; return d.innerHTML; }
         function size(b) { if (!b) return 'size unknown'; return b < 1048576 ? Math.round(b / 1024) + 'KB' : (b / 1048576).toFixed(1) + 'MB'; }
@@ -412,6 +422,8 @@
             } catch (e) { isSuper = false; }
             document.getElementById('tab-activity').style.display = isSuper ? '' : 'none';
             document.getElementById('tab-sponsors').style.display = isSuper ? '' : 'none';
+            document.getElementById('tab-trash').style.display = isSuper ? '' : 'none';
+            document.getElementById('tab-edits').style.display = isSuper ? '' : 'none';
 
             // Which uploads may I approve? (the database enforces this; this just hides the buttons)
             myId = data.session.user.id;
@@ -441,6 +453,8 @@
                 if (rf.error) console.error(rf.error);
             }
             if (isSuper) await loadSponsors();
+            if (isSuper) await loadTrash();
+            if (isSuper) await loadEdits();
             render();
         }
 
@@ -662,7 +676,11 @@
             document.getElementById('tab-approved').classList.toggle('active', t === 'approved');
             document.getElementById('tab-activity').classList.toggle('active', t === 'activity');
             document.getElementById('tab-sponsors').classList.toggle('active', t === 'sponsors');
+            document.getElementById('tab-trash').classList.toggle('active', t === 'trash');
+            document.getElementById('tab-edits').classList.toggle('active', t === 'edits');
             render();
+            if (t === 'trash') markTrashSeen();
+            if (t === 'edits') markEditsSeen();
         }
 
         function render() {
@@ -671,6 +689,10 @@
             document.getElementById('tab-pending').textContent = 'Pending (' + pending.length + ')';
             document.getElementById('tab-approved').textContent = 'Approved (' + approved.length + ')';
 
+            renderTrashBadge();
+            renderEditsBadge();
+            if (tab === 'trash') { renderTrash(); return; }
+            if (tab === 'edits') { renderEdits(); return; }
             if (tab === 'activity') { renderActivity(); return; }
             if (tab === 'sponsors') { renderSponsors(); return; }
 
@@ -747,9 +769,14 @@
 
         async function remove(id, btn) {
             const r = rows.find(x => x.id === id);
-            if (!confirm('Delete "' + r.course_code + ' - ' + r.course_title + '" permanently?')) return;
+            if (!confirm('Delete "' + r.course_code + ' - ' + r.course_title + '"?')) return;
             btn.disabled = true;
 
+            // The database keeps a private copy of every deleted resource (the owner's trash).
+            const res = await db.from('resources').delete().eq('id', id);
+            if (res.error) { console.error(res.error); toast('Delete failed.'); btn.disabled = false; return; }
+
+            // The file is moved to the trash folder by the file server, not erased.
             if (r.file_path) {
                 const { data: sd } = await db.auth.getSession();
                 let ok = false;
@@ -760,11 +787,197 @@
                     });
                     ok = f.ok;
                 } catch (e) { console.error(e); }
-                if (!ok) { toast('Could not delete the file.'); btn.disabled = false; return; }
+                if (!ok) toast('Deleted, but the file could not be moved.');
+                else toast('Deleted.');
+            } else {
+                toast('Deleted.');
             }
-            const res = await db.from('resources').delete().eq('id', id);
-            if (res.error) { console.error(res.error); toast('Delete failed.'); btn.disabled = false; return; }
-            toast('Deleted.');
+            await load();
+        }
+
+        // ----- Edit history (super admins only) -----
+        const EDIT_LABELS = { course_code: 'Course code', course_title: 'Title', department_id: 'Department', level: 'Level', kind: 'Type', exam_year: 'Exam year', semester: 'Semester', exam_type: 'Exam type' };
+
+        async function loadEdits() {
+            const r = await db.rpc('edits_list');
+            editsMissing = !!r.error;
+            editRows = r.error ? [] : r.data;
+            if (r.error) console.error(r.error);
+            if (!depts.length) await loadDepts();
+        }
+
+        const isNewEdit = e => !e.seen_at && e.changed_by_role !== 'super';
+
+        function editValue(k, v) {
+            if (v === null || v === undefined || v === '') return '(empty)';
+            if (k === 'department_id') { const d = depts.find(x => x.id === v); return d ? d.name : 'department ' + v; }
+            if (k === 'kind') return v === 'past_question' ? 'Past question' : 'Slides';
+            return String(v);
+        }
+
+        async function markEditsSeen() {
+            if (!editRows.some(e => !e.seen_at)) return;
+            const r = await db.rpc('edits_mark_seen');
+            if (r.error) { console.error(r.error); return; }
+            editRows.forEach(e => { e.shownNew = e.shownNew || isNewEdit(e); e.seen_at = e.seen_at || new Date().toISOString(); });
+            renderEditsBadge();
+        }
+
+        function renderEditsBadge() {
+            if (!isSuper) return;
+            const n = editRows.filter(isNewEdit).length;
+            document.getElementById('tab-edits').textContent = 'Edits' + (n ? ' (' + n + ' new)' : '');
+        }
+
+        function renderEdits() {
+            const box = document.getElementById('list');
+            if (editsMissing) {
+                box.innerHTML = '<div class="center">Edit history is not set up yet. Run <strong>sql/edit-history.sql</strong> in the Supabase SQL Editor, then reload this page.</div>';
+                return;
+            }
+            if (!editRows.length) {
+                box.innerHTML = '<div class="center">No edits yet. When an admin changes a resource\'s details, the old values are saved here so you can undo it.</div>';
+                return;
+            }
+            box.innerHTML = '<p class="meta" style="margin-bottom:12px">Only you can see this. Undo puts the old details back.</p>' +
+                editRows.map(e => {
+                    const lines = Object.keys(e.new_values || {}).map(k =>
+                        '<strong>' + esc(EDIT_LABELS[k] || k) + ':</strong> ' + esc(editValue(k, e.old_values[k])) + ' &rarr; ' + esc(editValue(k, e.new_values[k]))).join('<br>');
+                    const who = esc(e.changed_by_email || 'unknown') + (e.changed_by_role === 'super' ? ' (you)' : '');
+                    return `
+        <div class="card">
+          <h3>${e.shownNew || isNewEdit(e) ? '🆕 ' : ''}✏️ ${esc(e.course_code || '')} - ${esc(e.course_title || '')}</h3>
+          <p class="meta">${lines}<br>By <strong>${who}</strong> • ${when(e.changed_at)}${e.undone_at ? '<br>↩️ Undone ' + when(e.undone_at) : ''}</p>
+          <div class="actions">
+            ${e.undone_at ? '' : e.still_exists
+                        ? '<button class="btn-green" onclick="undoEdit(' + e.id + ', this)">Undo</button>'
+                        : '<span class="meta">Resource was deleted (see Trash)</span>'}
+          </div>
+        </div>`;
+                }).join('');
+        }
+
+        async function undoEdit(id, btn) {
+            if (!confirm('Put the old details back?')) return;
+            btn.disabled = true;
+            const r = await db.rpc('edit_undo', { p_id: id });
+            if (r.error) { console.error(r.error); toast('Undo failed: ' + (r.error.message || '')); btn.disabled = false; return; }
+            toast('Undone.');
+            await load();
+        }
+
+        // ----- Trash (super admins only) -----
+        async function loadTrash() {
+            const r = await db.rpc('trash_list');
+            trashMissing = !!r.error;
+            trashRows = r.error ? [] : r.data;
+            if (r.error) console.error(r.error);
+        }
+
+        // Deleted by someone else, and it was a live (approved) resource, and the owner has not looked yet
+        const isAlert = t => !t.seen_at && t.deleted_by_role !== 'super' && t.was_approved;
+
+        function renderTrashBadge() {
+            if (!isSuper) return;
+            document.getElementById('tab-trash').textContent = 'Trash (' + trashRows.length + ')';
+            const n = trashRows.filter(isAlert).length;
+            const box = document.getElementById('trash-alert');
+            box.classList.toggle('hidden', !(n > 0 && tab !== 'trash'));
+            document.getElementById('trash-alert-text').textContent =
+                '🗑️ ' + n + ' live file' + (n === 1 ? ' was' : 's were') + ' deleted by admins since you last looked.';
+        }
+
+        async function markTrashSeen() {
+            if (!trashRows.some(t => !t.seen_at)) return;
+            const r = await db.rpc('trash_mark_seen');
+            if (r.error) { console.error(r.error); return; }
+            // keep the "new" labels on screen for now; they clear on the next load
+            trashRows.forEach(t => { t.shownNew = t.shownNew || isAlert(t); t.seen_at = t.seen_at || new Date().toISOString(); });
+            renderTrashBadge();
+        }
+
+        function renderTrash() {
+            const box = document.getElementById('list');
+            if (trashMissing) {
+                box.innerHTML = '<div class="center">The trash is not set up yet. Run <strong>sql/trash.sql</strong> in the Supabase SQL Editor, then reload this page.</div>';
+                return;
+            }
+            if (!trashRows.length) {
+                box.innerHTML = '<div class="center">The trash is empty. Anything an admin deletes will appear here so you can bring it back.</div>';
+                return;
+            }
+            box.innerHTML = '<p class="meta" style="margin-bottom:12px">Only you can see this. Restore puts the resource and its file back exactly as they were. Delete forever cannot be undone.</p>' +
+                trashRows.map(t => {
+                    const d = t.details || {};
+                    const who = t.deleted_by_email ? esc(t.deleted_by_email) + (t.deleted_by_role === 'super' ? ' (you)' : '') : 'unknown (database)';
+                    const pq = t.kind === 'past_question';
+                    return `
+        <div class="card">
+          <h3>${t.shownNew || isAlert(t) ? '🆕 ' : ''}${esc(t.course_code)} - ${esc(t.course_title)}</h3>
+          <p class="meta">
+            ${pq ? '<strong>Past question</strong>' + (d.exam_year ? ' • ' + esc(d.exam_year) : '') + (d.exam_type ? ' • ' + esc(d.exam_type) : '') : '<strong>Slides</strong>'}
+            • ${t.was_approved ? 'Was live' : 'Was waiting for approval (rejected)'}${d.file_size ? ' • ' + size(d.file_size) : ''}<br>
+            Deleted by <strong>${who}</strong> • ${when(t.deleted_at)}${d.uploader ? '<br>Uploaded by ' + esc(d.uploader) : ''}
+          </p>
+          <div class="actions">
+            ${t.file_path ? '<button class="btn-light" onclick="trashPreview(' + t.id + ')">Preview file</button>' : ''}
+            <button class="btn-green" onclick="trashRestore(${t.id}, this)">Restore</button>
+            <button class="btn-red" onclick="trashPurge(${t.id}, this)">Delete forever</button>
+          </div>
+        </div>`;
+                }).join('');
+        }
+
+        async function authHeader() {
+            const { data: sd } = await db.auth.getSession();
+            return { Authorization: 'Bearer ' + sd.session.access_token };
+        }
+
+        async function trashPreview(id) {
+            const t = trashRows.find(x => x.id === id);
+            if (!t || !t.file_path) return;
+            const win = window.open('', '_blank');
+            try {
+                const f = await fetch(FILES_URL + '/f/' + encodeURIComponent('trash/' + t.file_path), { headers: await authHeader() });
+                if (!f.ok) throw new Error('status ' + f.status);
+                const blob = await f.blob();
+                if (win) win.location = URL.createObjectURL(blob); else toast('Allow pop-ups to preview.');
+            } catch (e) {
+                if (win) win.close();
+                toast('No file to preview (it may never have been moved).');
+            }
+        }
+
+        async function trashRestore(id, btn) {
+            const t = trashRows.find(x => x.id === id);
+            if (!t) return;
+            btn.disabled = true;
+            if (t.file_path) {
+                try {
+                    const f = await fetch(FILES_URL + '/restore/' + encodeURIComponent(t.file_path), { method: 'POST', headers: await authHeader() });
+                    if (!f.ok) { toast('Could not bring the file back (' + f.status + ').'); btn.disabled = false; return; }
+                } catch (e) { console.error(e); toast('Could not reach the file server.'); btn.disabled = false; return; }
+            }
+            const r = await db.rpc('trash_restore', { p_id: id });
+            if (r.error) { console.error(r.error); toast('Restore failed: ' + (r.error.message || '')); btn.disabled = false; return; }
+            toast('Restored.');
+            await load();
+        }
+
+        async function trashPurge(id, btn) {
+            const t = trashRows.find(x => x.id === id);
+            if (!t) return;
+            if (!confirm('Delete "' + t.course_code + ' - ' + t.course_title + '" FOREVER? This cannot be undone.')) return;
+            btn.disabled = true;
+            if (t.file_path) {
+                try {
+                    const f = await fetch(FILES_URL + '/trash/' + encodeURIComponent(t.file_path), { method: 'DELETE', headers: await authHeader() });
+                    if (!f.ok) { toast('Could not erase the file (' + f.status + ').'); btn.disabled = false; return; }
+                } catch (e) { console.error(e); toast('Could not reach the file server.'); btn.disabled = false; return; }
+            }
+            const r = await db.rpc('trash_purge', { p_id: id });
+            if (r.error) { console.error(r.error); toast('Could not erase.'); btn.disabled = false; return; }
+            toast('Deleted forever.');
             await load();
         }
 
