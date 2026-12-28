@@ -7,7 +7,7 @@ const SUPABASE_KEY = 'sb_publishable_6fTD9BGa9k9jxXVxeRn-Cg_CKYWhoue';
 // ===== Cloudflare R2 file storage =====
 // Paste YOUR Worker address here (no slash at the end), e.g.
 // 'https://gcturesource-files.yourname.workers.dev'
-const FILES_URL = 'https://gcturesource-files.sweet-studios.workers.dev';
+const FILES_URL = 'https://files.gcturesource.com';
 
 function fileUrl(path, downloadName) {
   const base = FILES_URL + '/f/' + encodeURIComponent(path);
