@@ -387,6 +387,8 @@
         let trashMissing = false;
         let editRows = [];
         let editsMissing = false;
+        let hashes = {};      // file_path -> fingerprint
+        let hashing = false;
 
         function esc(t) { const d = document.createElement('div'); d.textContent = t == null ? '' : t; return d.innerHTML; }
         function size(b) { if (!b) return 'size unknown'; return b < 1048576 ? Math.round(b / 1024) + 'KB' : (b / 1048576).toFixed(1) + 'MB'; }
@@ -456,6 +458,7 @@
             if (isSuper) await loadTrash();
             if (isSuper) await loadEdits();
             render();
+            checkDuplicates();
         }
 
         const FN_URL = SUPABASE_URL + '/functions/v1/watermark';
@@ -683,6 +686,40 @@
             if (t === 'edits') markEditsSeen();
         }
 
+        // Get saved fingerprints, then work out the missing ones one at a time
+        async function checkDuplicates() {
+            if (hashing) return;
+            hashing = true;
+            try {
+                const res = await db.from('file_hashes').select('file_path, hash');
+                if (res.error) { console.error(res.error); toast('Duplicate check is off. Was the SQL run?'); return; }
+                res.data.forEach(h => hashes[h.file_path] = h.hash);
+                render();
+                const todo = rows.filter(r => r.file_path && !hashes[r.file_path]);
+                for (const r of todo) {
+                    try {
+                        const f = await fetch(FILES_URL + '/hash/' + encodeURIComponent(r.file_path), { headers: await authHeader() });
+                        if (!f.ok) continue;
+                        const { hash } = await f.json();
+                        hashes[r.file_path] = hash;
+                        const saved = await db.from('file_hashes').upsert({ file_path: r.file_path, hash });
+                        if (saved.error) console.error(saved.error);
+                    } catch (e) { console.error(e); }
+                }
+                if (todo.length) render();
+            } finally { hashing = false; }
+        }
+
+        function duplicateWarning(r) {
+            const h = hashes[r.file_path];
+            if (!h) return '';
+            const same = rows.filter(x => x.id !== r.id && hashes[x.file_path] === h);
+            if (!same.length) return '';
+            return '<p class="meta" style="color:#c62828"><strong>⚠️ Same file as:</strong> ' + same.map(x =>
+                '<a href="' + fileUrl(x.file_path) + '" target="_blank" rel="noopener">' + esc(x.course_code) + ' - ' + esc(x.course_title)
+                + '</a> (' + (x.approved ? 'approved' : 'pending') + ')').join(', ') + '</p>';
+        }
+
         function render() {
             const pending = rows.filter(r => !r.approved);
             const approved = rows.filter(r => r.approved);
@@ -716,6 +753,7 @@
                 return `
         <div class="card">
           <h3>${esc(r.course_code)} - ${esc(r.course_title)}</h3>
+          ${duplicateWarning(r)}
           <p class="meta">
             ${r.kind === 'past_question'
                         ? '<strong>Past question</strong> • ' + esc(r.exam_year) + ' • Semester ' + esc(r.semester) + ' • ' + esc(r.exam_type) + '<br>'
