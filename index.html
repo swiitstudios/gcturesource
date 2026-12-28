@@ -204,7 +204,10 @@
   <div class="toast" id="toast"></div>
 
   <!-- Supabase library, then your keys, then the app -->
-  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.0/dist/umd/supabase.js"></script>
+  <script
+  src="https://unpkg.com/@supabase/supabase-js@2.45.0/dist/umd/supabase.js"
+  onerror="var s=document.createElement('script');s.src='https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.0/dist/umd/supabase.js';document.head.appendChild(s);"
+></script>
   <script src="js/config.js?v=20261224"></script>
   <script src="js/ref.js?v=20261224"></script>
   <script src="js/track.js?v=20261224"></script>
