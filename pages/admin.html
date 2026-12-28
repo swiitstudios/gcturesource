@@ -316,6 +316,7 @@
                 <button id="tab-pending" class="active" onclick="setTab('pending')">Pending (0)</button>
                 <button id="tab-approved" onclick="setTab('approved')">Approved (0)</button>
                 <button id="tab-activity" style="display:none" onclick="setTab('activity')">Activity</button>
+                <button id="tab-feedback" onclick="setTab('feedback')">Feedback</button>
                 <button id="tab-admins" style="display:none" onclick="setTab('admins')">Admins</button>
                 <button id="tab-sponsors" style="display:none" onclick="setTab('sponsors')">Sponsors</button>
                 <button id="tab-trash" style="display:none" onclick="setTab('trash')">Trash (0)</button>
@@ -472,6 +473,7 @@
             if (isSuper) await loadEdits();
             if (isSuper) await loadAdmins();
             else await loadMine();
+            await loadFeedback();
             render();
             checkDuplicates();
         }
@@ -759,6 +761,51 @@
 
         function closeAdminHistory() { viewingAdmin = null; render(); }
 
+        // ----- Feedback from the website (every admin) -----
+        const FEEDBACK_LABELS = { takedown: '🚫 Take-down request', wrong: '⚠️ Wrong or broken file', problem: '🛠️ Problem', idea: '💡 Suggestion', other: '💬 Other' };
+        let feedbackRows = null;
+
+        async function loadFeedback() {
+            const r = await db.rpc('feedback_list');
+            feedbackRows = r.error ? null : r.data;
+            if (r.error) console.error(r.error);
+        }
+
+        function renderFeedback() {
+            const box = document.getElementById('list');
+            if (!feedbackRows) {
+                box.innerHTML = '<div class="center">Feedback is not set up yet. The super admin needs to run <strong>sql/admins.sql</strong> in Supabase.</div>';
+                return;
+            }
+            if (!feedbackRows.length) { box.innerHTML = '<div class="center">No reports yet.</div>'; return; }
+            box.innerHTML = feedbackRows.map(f => {
+                const file = f.resource_id ? rows.find(r => r.id === f.resource_id) : null;
+                return `
+        <div class="card">
+          <h3>${FEEDBACK_LABELS[f.kind] || esc(f.kind)}</h3>
+          <p class="meta">
+            ${f.resource_label ? '<strong>' + esc(f.resource_label) + '</strong>' + (file ? '' : ' (no longer on the site)') + '<br>' : ''}
+            <span style="white-space:pre-wrap;overflow-wrap:anywhere;color:var(--text)">${esc(f.message)}</span><br>
+            ${f.contact ? 'Reply to: <strong style="overflow-wrap:anywhere">' + esc(f.contact) + '</strong><br>' : ''}${when(f.created_at)}
+            ${f.done_at ? '<br>✔️ Done by ' + esc(f.done_by || 'unknown') + ' • ' + when(f.done_at) : ''}
+          </p>
+          <div class="actions">
+            ${file && file.file_path ? '<a href="' + fileUrl(file.file_path) + '" target="_blank" rel="noopener">Open file</a>' : ''}
+            ${file && !f.done_at ? '<button class="btn-red" onclick="remove(' + file.id + ', this)">Remove file</button>' : ''}
+            ${f.done_at ? '' : '<button class="btn-green" onclick="feedbackDone(' + f.id + ', this)">Mark as done</button>'}
+          </div>
+        </div>`;
+            }).join('');
+        }
+
+        async function feedbackDone(id, btn) {
+            btn.disabled = true;
+            const r = await db.rpc('feedback_done', { p_id: id });
+            if (r.error) { console.error(r.error); toast('Could not save.'); btn.disabled = false; return; }
+            await loadFeedback();
+            render();
+        }
+
         // ----- Edit upload details -----
         let depts = [];
         let editingId = null;
@@ -847,6 +894,7 @@
             document.getElementById('tab-activity').classList.toggle('active', t === 'activity');
             document.getElementById('tab-sponsors').classList.toggle('active', t === 'sponsors');
             document.getElementById('tab-admins').classList.toggle('active', t === 'admins');
+            document.getElementById('tab-feedback').classList.toggle('active', t === 'feedback');
             if (t === 'admins') viewingAdmin = null;
             document.getElementById('tab-trash').classList.toggle('active', t === 'trash');
             document.getElementById('tab-edits').classList.toggle('active', t === 'edits');
@@ -897,6 +945,9 @@
 
             renderTrashBadge();
             renderEditsBadge();
+            const open = (feedbackRows || []).filter(f => !f.done_at).length;
+            document.getElementById('tab-feedback').textContent = 'Feedback' + (open ? ' (' + open + ' new)' : '');
+            if (tab === 'feedback') { renderFeedback(); return; }
             if (tab === 'trash') { renderTrash(); return; }
             if (tab === 'edits') { renderEdits(); return; }
             if (tab === 'activity') { isSuper ? renderActivity() : renderMine(); return; }

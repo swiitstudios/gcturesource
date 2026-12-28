@@ -252,6 +252,7 @@ function render() {
         <button class="btn btn-light" onclick="viewFile(${r.id})">View</button>
         <button class="btn" onclick="download(${r.id})">Download</button>
         ${aiButtons(r)}
+        <button type="button" class="fb-link" onclick="reportFile(${r.id})">Report</button>
       </div>
     </article>
   `;
@@ -389,6 +390,11 @@ function buildYearOptions() {
   let html = '';
   for (let y = now; y >= 2015; y--) html += `<option>${y}</option>`;
   el.innerHTML = html;
+}
+
+function reportFile(id) {
+  const r = allResources.find(x => x.id === id);
+  if (r && window.openReport) window.openReport(id, r.course_code + ' - ' + r.course_title);
 }
 
 // ===== View (opens file in a new tab, no download count) =====
