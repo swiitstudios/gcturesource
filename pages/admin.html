@@ -176,6 +176,17 @@
             display: flex;
             gap: 8px;
             margin-bottom: 16px;
+            flex-wrap: wrap;
+        }
+
+        #add-admin input {
+            width: 100%;
+            padding: 10px;
+            margin-bottom: 10px;
+            border: 1px solid #cdd5e6;
+            border-radius: 8px;
+            font-family: inherit;
+            font-size: .95rem;
         }
 
         .tabs button {
@@ -305,6 +316,7 @@
                 <button id="tab-pending" class="active" onclick="setTab('pending')">Pending (0)</button>
                 <button id="tab-approved" onclick="setTab('approved')">Approved (0)</button>
                 <button id="tab-activity" style="display:none" onclick="setTab('activity')">Activity</button>
+                <button id="tab-admins" style="display:none" onclick="setTab('admins')">Admins</button>
                 <button id="tab-sponsors" style="display:none" onclick="setTab('sponsors')">Sponsors</button>
                 <button id="tab-trash" style="display:none" onclick="setTab('trash')">Trash (0)</button>
                 <button id="tab-edits" style="display:none" onclick="setTab('edits')">Edits</button>
@@ -422,7 +434,8 @@
                 const rr = await db.from('admins').select('role').eq('user_id', data.session.user.id).maybeSingle();
                 isSuper = !!(rr.data && rr.data.role === 'super');
             } catch (e) { isSuper = false; }
-            document.getElementById('tab-activity').style.display = isSuper ? '' : 'none';
+            document.getElementById('tab-activity').style.display = '';   // every admin
+            document.getElementById('tab-admins').style.display = isSuper ? '' : 'none';
             document.getElementById('tab-sponsors').style.display = isSuper ? '' : 'none';
             document.getElementById('tab-trash').style.display = isSuper ? '' : 'none';
             document.getElementById('tab-edits').style.display = isSuper ? '' : 'none';
@@ -457,6 +470,8 @@
             if (isSuper) await loadSponsors();
             if (isSuper) await loadTrash();
             if (isSuper) await loadEdits();
+            if (isSuper) await loadAdmins();
+            else await loadMine();
             render();
             checkDuplicates();
         }
@@ -592,6 +607,158 @@
         </div>`).join('');
         }
 
+        // ----- My activity (normal admins: their own only, view only) -----
+        const ACTION_LABELS = { approved: '✅ Approved', rejected: '❌ Rejected', deleted: '🗑️ Deleted', unapproved: '↩️ Unapproved', edited: '✏️ Edited' };
+        let mine = null;
+        let mineView = 'uploads';
+
+        async function loadMine() {
+            const r = await db.rpc('my_activity');
+            mine = r.error ? null : r.data;
+            if (r.error) console.error(r.error);
+        }
+
+        function setMineView(v) { mineView = v; render(); }
+
+        const actionLabel = a => ACTION_LABELS[a] || esc(a);
+        const itemName = x => esc(x.course_code || '') + ' - ' + esc(x.course_title || '') + (x.kind === 'past_question' ? ' (past question)' : '');
+
+        // one admin_log entry, as a card
+        function logCard(l, showUploader) {
+            return `
+        <div class="card">
+          <h3>${actionLabel(l.action)}</h3>
+          <p class="meta">
+            ${itemName(l)}<br>
+            ${showUploader && l.uploader_name ? 'Uploaded by <strong>' + esc(l.uploader_name) + '</strong><br>' : ''}
+            ${l.details ? esc(l.details) + '<br>' : ''}${when(l.created_at)}
+          </p>
+        </div>`;
+        }
+
+        function uploadCard(u) {
+            const approval = u.history.find(h => h.action === 'approved');
+            let status;
+            if (u.status === 'waiting') status = '⏳ Waiting for approval';
+            else if (u.status === 'live') status = approval
+                ? '✅ Approved by <strong>' + esc(approval.by || 'unknown') + '</strong>'
+                : '✅ Live (approved before logging started)';
+            else status = '🗑️ No longer on the site';
+            const lines = u.history.map(h =>
+                actionLabel(h.action) + ' by <strong>' + esc(h.by || 'unknown') + '</strong> • ' + when(h.at)
+                + (h.details ? '<br>' + esc(h.details) : '')).join('<br>');
+            return `
+        <div class="card">
+          <h3>${itemName(u)}</h3>
+          <p class="meta">Uploaded by you • ${when(u.created_at)}<br>${status}</p>
+          ${lines ? '<p class="meta" style="margin-bottom:0">' + lines + '</p>' : ''}
+        </div>`;
+        }
+
+        function renderMine() {
+            const box = document.getElementById('list');
+            if (!mine) {
+                box.innerHTML = '<div class="center">Your activity could not be loaded. Ask the super admin to check that sql/admins.sql has been run.</div>';
+                return;
+            }
+            const views = {
+                uploads: { label: 'My uploads', items: mine.uploads, empty: 'You have not uploaded anything yet.' },
+                approved: { label: 'I approved', items: mine.done.filter(l => l.action === 'approved'), empty: 'You have not approved anything yet.' },
+                removed: { label: 'I rejected / deleted', items: mine.done.filter(l => ['rejected', 'deleted', 'unapproved'].includes(l.action)), empty: 'You have not rejected or deleted anything.' },
+                edited: { label: 'I edited', items: mine.done.filter(l => l.action === 'edited'), empty: 'You have not edited anything.' }
+            };
+            const chosen = views[mineView];
+            box.innerHTML = '<div class="tabs">' + Object.keys(views).map(k =>
+                    '<button class="' + (k === mineView ? 'active' : '') + '" onclick="setMineView(\'' + k + '\')">'
+                    + views[k].label + ' (' + views[k].items.length + ')</button>').join('') + '</div>'
+                + (chosen.items.length
+                    ? chosen.items.map(x => mineView === 'uploads' ? uploadCard(x) : logCard(x, true)).join('')
+                    : '<div class="center">' + chosen.empty + '</div>');
+        }
+
+        // ----- Admins (super admin only) -----
+        let adminData = null;
+        let viewingAdmin = null;   // { email, rows } while looking at one admin's history
+
+        async function loadAdmins() {
+            const r = await db.rpc('admins_overview');
+            adminData = r.error ? null : r.data;
+            if (r.error) console.error(r.error);
+        }
+
+        function renderAdmins() {
+            const box = document.getElementById('list');
+            if (!adminData) {
+                box.innerHTML = '<div class="center">Admin management is not set up yet. Run <strong>sql/admins.sql</strong> once in the Supabase SQL Editor, then reload this page.</div>';
+                return;
+            }
+            if (viewingAdmin) {
+                box.innerHTML = '<button class="btn-light" style="margin-bottom:12px" onclick="closeAdminHistory()">← Back to admins</button>'
+                    + '<p class="meta">History of <strong>' + esc(viewingAdmin.email) + '</strong></p>'
+                    + (viewingAdmin.rows.length
+                        ? viewingAdmin.rows.map(l => logCard(l, true)).join('')
+                        : '<div class="center">Nothing recorded for this admin yet.</div>');
+                return;
+            }
+            const people = adminData.admins.map((a, i) => `
+        <div class="card">
+          <h3>${esc(a.email || 'unknown account')}</h3>
+          <p class="meta">${a.role === 'super' ? 'Super admin' : 'Admin'}${a.is_me ? ' (you)' : ''}</p>
+          <div class="actions">
+            ${a.email ? '<button class="btn-light" onclick="openAdminHistory(' + i + ', this)">View history</button>' : ''}
+            ${a.is_me || a.role === 'super' ? '' : '<button class="btn-red" onclick="removeAdmin(' + i + ', this)">Remove</button>'}
+          </div>
+        </div>`).join('');
+            const changes = adminData.changes.map(c =>
+                (c.action === 'added' ? '➕ Added ' : '➖ Removed ') + '<strong>' + esc(c.target_email || 'unknown') + '</strong> by '
+                + esc(c.by_email || 'Supabase (database)') + ' • ' + when(c.created_at)).join('<br>');
+
+            box.innerHTML = `
+        <form class="card" id="add-admin" onsubmit="addAdmin(event)">
+          <h3>Add an admin</h3>
+          <p class="meta">They must have signed in on the website with Google at least once.</p>
+          <input type="email" id="admin-email" required placeholder="name@gmail.com" aria-label="Email of the new admin">
+          <button type="submit" class="btn">Add admin</button>
+        </form>${people}
+        <div class="card"><h3>Admins added and removed</h3>
+          <p class="meta" style="margin-bottom:0">${changes || 'No changes yet. They are recorded from now on.'}</p></div>`;
+        }
+
+        async function addAdmin(event) {
+            event.preventDefault();
+            const email = document.getElementById('admin-email').value.trim();
+            if (!confirm('Make ' + email + ' an admin?')) return;
+            const btn = event.target.querySelector('button[type="submit"]');
+            btn.disabled = true;
+            const r = await db.rpc('admin_add', { p_email: email });
+            if (r.error) { console.error(r.error); alert(r.error.message || 'Could not add the admin.'); btn.disabled = false; return; }
+            toast('Admin added.');
+            await loadAdmins();
+            render();
+        }
+
+        async function removeAdmin(i, btn) {
+            const a = adminData.admins[i];
+            if (!confirm('Remove ' + (a.email || 'this account') + ' as admin? Their uploads and history stay.')) return;
+            btn.disabled = true;
+            const r = await db.rpc('admin_remove', { p_user: a.user_id });
+            if (r.error) { console.error(r.error); alert(r.error.message || 'Could not remove the admin.'); btn.disabled = false; return; }
+            toast('Admin removed.');
+            await loadAdmins();
+            render();
+        }
+
+        async function openAdminHistory(i, btn) {
+            const email = adminData.admins[i].email;
+            btn.disabled = true;
+            const r = await db.from('admin_log').select('*').ilike('admin_email', email.replace(/[\\%_]/g, '\\$&')).order('created_at', { ascending: false }).limit(500);
+            if (r.error) { console.error(r.error); toast('Could not load the history.'); btn.disabled = false; return; }
+            viewingAdmin = { email, rows: r.data };
+            render();
+        }
+
+        function closeAdminHistory() { viewingAdmin = null; render(); }
+
         // ----- Edit upload details -----
         let depts = [];
         let editingId = null;
@@ -679,6 +846,8 @@
             document.getElementById('tab-approved').classList.toggle('active', t === 'approved');
             document.getElementById('tab-activity').classList.toggle('active', t === 'activity');
             document.getElementById('tab-sponsors').classList.toggle('active', t === 'sponsors');
+            document.getElementById('tab-admins').classList.toggle('active', t === 'admins');
+            if (t === 'admins') viewingAdmin = null;
             document.getElementById('tab-trash').classList.toggle('active', t === 'trash');
             document.getElementById('tab-edits').classList.toggle('active', t === 'edits');
             render();
@@ -730,7 +899,8 @@
             renderEditsBadge();
             if (tab === 'trash') { renderTrash(); return; }
             if (tab === 'edits') { renderEdits(); return; }
-            if (tab === 'activity') { renderActivity(); return; }
+            if (tab === 'activity') { isSuper ? renderActivity() : renderMine(); return; }
+            if (tab === 'admins') { renderAdmins(); return; }
             if (tab === 'sponsors') { renderSponsors(); return; }
 
             const list = tab === 'pending' ? pending : approved;
