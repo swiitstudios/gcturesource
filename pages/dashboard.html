@@ -139,7 +139,8 @@
     .tag { display: inline-block; background: var(--sky-light); color: var(--blue-dark); border-radius: 20px; padding: 1px 8px; font-size: .7rem; font-weight: 600; white-space: nowrap; }
     .muted { color: var(--muted); }
     .empty { color: var(--muted); font-size: .85rem; padding: 6px 0; }
-    .note { background: #fff4e5; border-radius: 10px; padding: 10px 12px; font-size: .84rem; margin-bottom: 16px; }
+    .note { background: #fff4e5; border-left: 4px solid #e8890c; border-radius: 10px; padding: 12px 14px; font-size: .88rem; line-height: 1.5; margin-bottom: 16px; }
+    .kpi .since { display: inline-block; margin-left: 6px; padding: 1px 7px; border-radius: 999px; background: #fff4e5; color: #9a5b00; font-size: .68rem; font-weight: 600; white-space: nowrap; }
 
     /* ----- stat strips ----- */
     .stats { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; }
@@ -225,7 +226,7 @@
         <div class="chart-box"><canvas id="chart-traffic"></canvas></div>
       </div>
       <div class="grid g3">
-        <div class="card"><h2>Devices</h2><p class="sub">Visitors by device</p><div id="devices"></div></div>
+        <div class="card"><h2>Devices</h2><p class="sub">How many visitors used a phone, a computer or a tablet</p><div id="devices"></div></div>
         <div class="card"><h2>Where visitors come from</h2><p class="sub">Websites that sent them</p><div id="sources"></div></div>
         <div class="card"><h2>Pages opened</h2><p class="sub">Page views</p><div id="pages"></div></div>
       </div>
@@ -254,7 +255,7 @@
 
       <p class="section-title">Searches</p>
       <div class="grid g2">
-        <div class="card"><h2>Searches that found nothing</h2><p class="sub">Students wanted these and there were no results. Good things to ask for.</p><div id="empty-searches"></div></div>
+        <div class="card"><h2>Searches that found nothing</h2><p class="sub">Students searched for these and found nothing. The number is how many times each was searched. Good things to ask for.</p><div id="empty-searches"></div></div>
         <div class="card"><h2>What they search for</h2><p class="sub">Most common searches</p><div id="top-searches"></div></div>
       </div>
       <div class="card" style="margin-top:16px"><h2>Filters used</h2><p class="sub">Which departments, levels and years students narrow down to</p><div id="filters"></div></div>
@@ -290,7 +291,7 @@
       <p class="section-title">Uploads and approvals</p>
       <div class="grid g3">
         <div class="card"><h2>Waiting for approval</h2><p class="sub">The review queue</p><div class="stats" id="pipeline"></div></div>
-        <div class="card"><h2>Upload funnel</h2><p class="sub">Uploads made on the website since tracking started. The Uploads number at the top counts every file added, including admin and earlier uploads.</p><div id="funnel"></div></div>
+        <div class="card"><h2>Upload funnel</h2><p class="sub">Counts students (not files) who uploaded on the website since tracking started. The Uploads number at the top counts every file in the library, including admin and earlier uploads.</p><div id="funnel"></div></div>
         <div class="card"><h2>Top contributors</h2><p class="sub">Students with the most approved files. Downloads are all-time, so they are bigger than this period's downloads.</p><div class="tbl-wrap" id="contributors"></div></div>
       </div>
       <div class="card" style="margin-top:16px"><h2>Admin activity</h2><p class="sub">What each admin did this period</p><div class="tbl-wrap" id="admins"></div></div>
@@ -407,6 +408,7 @@
       return '<strong>' + esc(r.course_code) + '</strong> ' + esc(r.course_title) + '<br><span class="muted" style="font-size:.74rem">' + esc(bits.join(' • ')) + '</span>';
     }
 
+    let trackedSince = null;   // set in render(): the day visitor tracking started, if it covers only part of the range
     function kpiCard(label, k, opts) {
       opts = opts || {};
       const cur = Number(k.cur || 0), prev = Number(k.prev || 0);
@@ -423,7 +425,8 @@
       } else {
         delta = '<span class="delta">all time</span>';
       }
-      return '<div class="kpi"><div class="label">' + esc(label) + '</div><div class="value">' + num(cur) + '</div>' + delta + '</div>';
+      const tag = opts.tracked && trackedSince ? '<span class="since" title="Tracking started on this day, so this number does not cover the whole range">since ' + esc(trackedSince) + '</span>' : '';
+      return '<div class="kpi"><div class="label">' + esc(label) + tag + '</div><div class="value">' + num(cur) + '</div>' + delta + '</div>';
     }
 
     function chart(id, config) {
@@ -447,54 +450,63 @@
     function makeInsights(d, refs) {
       const out = [];
       const L = d.library, P = d.pipeline, K = d.kpi;
+      const plural = (n, one, many) => n + ' ' + (Number(n) === 1 ? one : many);
 
       if (Number(P.pending) > 0) {
         const age = P.oldest_pending ? Math.floor((Date.now() - new Date(P.oldest_pending)) / 86400000) : 0;
-        out.push({ lvl: age >= 3 ? 'warn' : '', ic: '⏳', t: '<strong>' + P.pending + ' upload' + (P.pending == 1 ? ' is' : 's are') + ' waiting for approval.</strong> The oldest has waited ' + age + ' day' + (age == 1 ? '' : 's') + '.', w: age >= 3 ? 9 : 5 });
+        out.push({ lvl: age >= 3 ? 'warn' : '', ic: '⏳', t: '<strong>' + plural(P.pending, 'upload is', 'uploads are') + ' waiting for approval.</strong> The oldest has been waiting ' + plural(age, 'day', 'days') + '.', w: age >= 3 ? 9 : 5 });
       } else {
-        out.push({ lvl: 'good', ic: '✅', t: '<strong>The review queue is empty.</strong> Nothing is waiting for approval.', w: 2 });
+        out.push({ lvl: 'good', ic: '✅', t: '<strong>Nothing is waiting for approval.</strong> The review queue is empty.', w: 2 });
       }
 
+      const nSearch = Number(K.searches.cur || 0), nEmpty = Number(K.empty_searches.cur || 0);
+      if (nSearch >= 20) {
+        const ok = 100 - pct(nEmpty, nSearch);
+        out.push({ lvl: ok < 50 ? 'warn' : '', ic: '🔍', t: '<strong>' + ok + '% of searches found something.</strong> Students searched ' + nSearch + ' times and ' + nEmpty + ' of those found nothing.', w: 6 });
+      }
       if (d.empty_searches.length) {
-        // the real total for the period (the list below only holds the 15 most common searches)
-        const total = K.empty_searches && K.empty_searches.cur != null ? Number(K.empty_searches.cur) : d.empty_searches.reduce((a, r) => a + Number(r.searches), 0);
-        const top = d.empty_searches.slice(0, 3).map(r => '“' + esc(r.q) + '” (' + r.searches + ')').join(', ');
-        out.push({ lvl: 'warn', ic: '🔎', t: '<strong>' + total + ' search' + (total == 1 ? '' : 'es') + ' found nothing.</strong> Most often: ' + top + '. Ask for these uploads.', w: 8 });
+        const top = d.empty_searches.slice(0, 3).map(r => '“' + esc(r.q) + '” (searched ' + plural(r.searches, 'time', 'times') + ')').join(', ');
+        out.push({ lvl: 'warn', ic: '🔎', t: '<strong>Students searched for things we do not have yet.</strong> The most common: ' + top + '. Try to get these uploaded.', w: 8 });
       }
 
       const noFiles = d.by_department.filter(x => Number(x.resources) === 0).map(x => x.name);
       if (noFiles.length) {
-        out.push({ lvl: 'warn', ic: '📭', t: '<strong>No files yet for:</strong> ' + esc(noFiles.slice(0, 6).join(', ')) + (noFiles.length > 6 ? ' and ' + (noFiles.length - 6) + ' more' : '') + '.', w: 6 });
+        out.push({ lvl: 'warn', ic: '📭', t: '<strong>These departments have no files yet:</strong> ' + esc(noFiles.slice(0, 6).join(', ')) + (noFiles.length > 6 ? ' and ' + (noFiles.length - 6) + ' more' : '') + '.', w: 6 });
       }
 
       if (Number(L.approved) > 0 && Number(L.never_downloaded) > 0) {
         const p = pct(L.never_downloaded, L.approved);
-        if (p >= 15) out.push({ lvl: '', ic: '📦', t: '<strong>' + L.never_downloaded + ' of ' + L.approved + ' files (' + p + '%) have never been downloaded.</strong> See the list under “Never downloaded”.', w: 4 });
+        if (p >= 15) out.push({ lvl: '', ic: '📦', t: '<strong>' + L.never_downloaded + ' of ' + L.approved + ' files (' + p + '%) have never been downloaded.</strong> They are listed under “Never downloaded”.', w: 4 });
       }
 
       const vis = K.visitors;
       if (days !== 0 && Number(vis.prev) >= 10) {
         const ch = Math.round(((vis.cur - vis.prev) / vis.prev) * 100);
-        if (ch >= 20) out.push({ lvl: 'good', ic: '📈', t: '<strong>Visitors are up ' + ch + '%</strong> compared with the period before.', w: 5 });
-        if (ch <= -20) out.push({ lvl: 'warn', ic: '📉', t: '<strong>Visitors are down ' + Math.abs(ch) + '%</strong> compared with the period before.', w: 7 });
+        if (ch >= 20) out.push({ lvl: 'good', ic: '📈', t: '<strong>More students are visiting.</strong> Visitors are up ' + ch + '% compared with the period before.', w: 5 });
+        if (ch <= -20) out.push({ lvl: 'warn', ic: '📉', t: '<strong>Fewer students are visiting.</strong> Visitors are down ' + Math.abs(ch) + '% compared with the period before.', w: 7 });
       }
 
       const devTotal = d.devices.reduce((a, r) => a + Number(r.visitors), 0);
-      const mob = d.devices.find(r => r.device === 'mobile');
-      if (devTotal >= 20 && mob) out.push({ lvl: '', ic: '📱', t: '<strong>' + pct(mob.visitors, devTotal) + '% of visitors use a phone.</strong>', w: 3 });
+      if (devTotal >= 20) {
+        const names = { mobile: 'a phone', tablet: 'a tablet', desktop: 'a computer', unknown: 'something else' };
+        const parts = d.devices.filter(r => pct(r.visitors, devTotal) >= 1).map(r => pct(r.visitors, devTotal) + '% use ' + (names[r.device] || r.device));
+        out.push({ lvl: '', ic: '📱', t: '<strong>Most students visit on their phone.</strong> Of all visitors, ' + parts.join(', ') + '.', w: 3 });
+      }
 
       if (d.top_period.length && Number(d.top_period[0].downloads) > 0) {
         const t = d.top_period[0];
-        out.push({ lvl: '', ic: '⭐', t: '<strong>Most downloaded this period:</strong> ' + esc(t.course_code) + ' ' + esc(t.course_title) + ' (' + t.downloads + ' download' + (t.downloads == 1 ? '' : 's') + ').', w: 3 });
+        out.push({ lvl: '', ic: '⭐', t: '<strong>Most downloaded file in this period:</strong> ' + esc(t.course_code) + ' ' + esc(t.course_title) + ', downloaded ' + plural(t.downloads, 'time', 'times') + '.', w: 3 });
       }
 
       if (P.median_hours != null) {
-        out.push({ lvl: Number(P.median_hours) > 72 ? 'warn' : '', ic: '⏱️', t: 'Approved uploads waited a <strong>median of ' + P.median_hours + ' hours</strong> for approval.', w: Number(P.median_hours) > 72 ? 7 : 2 });
+        out.push({ lvl: Number(P.median_hours) > 72 ? 'warn' : '', ic: '⏱️', t: 'Half of the uploads were approved within <strong>' + P.median_hours + ' hours</strong>.', w: Number(P.median_hours) > 72 ? 7 : 2 });
       }
 
       const f = d.upload_funnel;
-      if (Number(f.signin) >= 5) {
-        out.push({ lvl: '', ic: '🧭', t: '<strong>' + f.signin + ' people started signing in to upload; ' + f.completed + ' finished an upload.</strong>', w: 3 });
+      if (f.files !== undefined && Number(f.completed) >= 3) {
+        out.push({ lvl: '', ic: '🧭', t: '<strong>' + plural(f.completed, 'student', 'students') + ' uploaded ' + plural(f.files, 'file', 'files') + ' through the website.</strong> Only ' + f.signin + ' had to sign in first. The others were already signed in.', w: 3 });
+      } else if (f.files === undefined && Number(f.signin) >= 5) {
+        out.push({ lvl: '', ic: '🧭', t: '<strong>The website recorded ' + f.signin + ' sign-in taps and ' + f.completed + ' finished uploads.</strong> (Run the new dashboard.sql to count people instead of taps.)', w: 3 });
       }
 
       out.sort((a, b) => b.w - a.w);
@@ -509,16 +521,21 @@
 
       // tracking note
       const note = $('tracking-note');
+      trackedSince = null;
       if (!d.events_since) {
         note.classList.remove('hidden');
         note.innerHTML = '<strong>Visitor tracking has not recorded anything yet.</strong> Traffic, search and download-history sections fill up as students use the site. Make sure the new website files are uploaded. Library, upload and approval numbers below already work.';
       } else {
         const since = new Date(d.events_since);
-        const spanDays = (Date.now() - since) / 86400000;
+        const spanDays = Math.max(1, Math.ceil((Date.now() - since) / 86400000));
         if (days === 0 || spanDays < days) {
+          const full = since.toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' });
+          trackedSince = since.toLocaleDateString(undefined, { day: 'numeric', month: 'short' });
           note.classList.remove('hidden');
-          note.innerHTML = 'Visitor, search and download history started on <strong>' + since.toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' }) + '</strong>, so those numbers cover less than the range you picked.';
-        } else note.classList.add('hidden');
+          note.innerHTML = '<strong>Heads up:</strong> the website only started recording visitors on <strong>' + full + '</strong>. ' +
+            (days === 0 ? 'So visitors, searches, downloads and file views only count from that day. ' : 'You picked the last ' + days + ' days, but visitors, searches, downloads and file views only cover the last <strong>' + spanDays + '</strong> of them. ') +
+            'Uploads, approvals and the library numbers come straight from the library, so they cover the whole range.';
+        } else { trackedSince = null; note.classList.add('hidden'); }
       }
 
       // insights
@@ -528,9 +545,9 @@
 
       // headline numbers
       $('kpis').innerHTML =
-        kpiCard('Visitors', K.visitors) + kpiCard('Page views', K.page_views) +
-        kpiCard('Downloads', K.downloads) + kpiCard('File views', K.views) +
-        kpiCard('Searches', K.searches) + kpiCard('Searches with no result', K.empty_searches, { badUp: true }) +
+        kpiCard('Visitors', K.visitors, { tracked: 1 }) + kpiCard('Page views', K.page_views, { tracked: 1 }) +
+        kpiCard('Downloads', K.downloads, { tracked: 1 }) + kpiCard('File views', K.views, { tracked: 1 }) +
+        kpiCard('Searches', K.searches, { tracked: 1 }) + kpiCard('Searches with no result', K.empty_searches, { badUp: true, tracked: 1 }) +
         kpiCard('Uploads', K.uploads) + kpiCard('Approvals', K.approvals);
 
       const labels = d.series.map(p => shortDate(p.t, d.bucket));
@@ -652,9 +669,13 @@
       ].map(s => '<div class="stat"><div class="v">' + s[0] + '</div><div class="l">' + s[1] + '</div></div>').join('');
 
       const f = d.upload_funnel, fmax = Math.max(Number(f.signin), Number(f.started), Number(f.completed), 1);
+      const people = f.files !== undefined;
       const step = (label, v) => '<div class="funnel-step"><div class="top"><span>' + label + '</span><strong>' + num(v) + '</strong></div><div class="bar-track"><span class="bar-fill" style="display:block;width:' + Math.max(2, (v / fmax) * 100) + '%"></span></div></div>';
       $('funnel').innerHTML = (Number(f.signin) + Number(f.started) + Number(f.completed))
-        ? step('Started signing in', Number(f.signin)) + step('Opened the upload form', Number(f.started)) + step('Finished an upload', Number(f.completed))
+        ? step(people ? 'Students who had to sign in to upload' : 'Sign-in taps', Number(f.signin)) +
+          step(people ? 'Students who opened the upload form' : 'Upload form opens', Number(f.started)) +
+          step(people ? 'Students who finished an upload' : 'Finished uploads', Number(f.completed)) +
+          (people ? '<p class="sub" style="margin-top:10px">Together they uploaded <strong>' + num(f.files) + ' file' + (Number(f.files) === 1 ? '' : 's') + '</strong>. Students who were already signed in skip the first step, so it is smaller.</p>' : '')
         : '<p class="empty">No upload activity recorded in this range yet.</p>';
 
       $('contributors').innerHTML = table(
