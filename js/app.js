@@ -222,6 +222,32 @@ function setView(view) {
   render();
 }
 
+// ===== Search =====
+// Looks at the course code, title and department. Ignores spacing and punctuation
+// ("math105" = "MATH 105"), word order, and short forms like "maths" or "intro".
+const SEARCH_ALIASES = { it: 'information technology', cs: 'computer science' };
+
+function searchText(text) {
+  return String(text || '').toLowerCase()
+    .replace(/&/g, ' and ')
+    .replace(/['’]/g, '')
+    .replace(/([a-z])(\d)/g, '$1 $2')
+    .replace(/(\d)([a-z])/g, '$1 $2')
+    .replace(/[^a-z0-9]+/g, ' ')
+    .replace(/\bmaths?\b/g, 'mathematics')
+    .replace(/\bintro\b/g, 'introduction')
+    .trim();
+}
+
+function matchesSearch(r, query) {
+  if (!query) return true;
+  const wanted = searchText(SEARCH_ALIASES[query] || query);
+  if (!wanted) return false;
+  const have = ' ' + searchText(r.course_code + ' ' + r.course_title + ' ' + (r.departments ? r.departments.name : ''));
+  // every word typed must start some word of the file
+  return wanted.split(' ').filter(w => w !== 'and').every(w => have.includes(' ' + w));
+}
+
 // ===== Render =====
 function render() {
   const query = searchInput.value.toLowerCase().trim();
@@ -231,13 +257,20 @@ function render() {
   const level = levelEl ? levelEl.value : 'ALL';
   const year = yearEl ? yearEl.value : 'ALL';
 
-  const list = allResources.filter(r => {
-    const matchesText = r.course_code.toLowerCase().includes(query) || r.course_title.toLowerCase().includes(query);
+  let list = allResources.filter(r => {
+    const matchesText = matchesSearch(r, query);
     const matchesDept = selectedDept === 'ALL' || r.departments.name === selectedDept;
     const matchesLevel = level === 'ALL' || String(r.level) === level;
     const matchesYear = year === 'ALL' || String(r.exam_year) === year;
     return matchesText && matchesDept && matchesLevel && matchesYear;
   });
+
+  // Nothing under the chosen department / level / year? Show matches from the rest of the library.
+  let widened = false;
+  if (query && !list.length && (selectedDept !== 'ALL' || level !== 'ALL' || year !== 'ALL')) {
+    list = allResources.filter(r => matchesSearch(r, query));
+    widened = list.length > 0;
+  }
 
   const card = r => {
     const ext = getExt(r.file_path);
@@ -277,6 +310,11 @@ function render() {
     }).join('');
   } else {
     grid.innerHTML = list.map(card).join('');
+  }
+
+  if (widened) {
+    grid.insertAdjacentHTML('afterbegin',
+      '<p class="resource-meta" style="grid-column:1/-1">Nothing matched with your filters, so these are from the whole library.</p>');
   }
 
   if (window.placeSponsors) window.placeSponsors();
