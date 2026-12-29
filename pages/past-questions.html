@@ -83,8 +83,8 @@
           <circle cx="11" cy="11" r="7" />
           <path d="M20 20l-4-4" />
         </svg>
-        <input type="text" id="search-input" oninput="render()" placeholder="Search course code e.g. MAT 101">
-        <button class="btn" onclick="render()">Search</button>
+        <input type="text" id="search-input" oninput="render()" onkeydown="if (event.key === 'Enter') goSearch()" enterkeyhint="search" placeholder="Search course code e.g. MAT 101">
+        <button class="btn" onclick="goSearch()">Search</button>
       </div>
     </div>
   </section>
@@ -238,7 +238,7 @@
   <script>window.PAGE_KIND = 'past_question';</script>
   <script src="../js/sponsors.js?v=20261224"></script>
   <script src="../js/feedback.js?v=20261228"></script>
-  <script src="../js/app.js?v=20261229"></script>
+  <script src="../js/app.js?v=20261229b"></script>
   <script src="../js/shell.js?v=20261224"></script>
 </body>
 

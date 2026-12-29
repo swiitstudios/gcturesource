@@ -248,6 +248,16 @@ function matchesSearch(r, query) {
   return wanted.split(' ').filter(w => w !== 'and').every(w => have.includes(' ' + w));
 }
 
+// Search button or the keyboard's Enter: show the results, not just filter them off-screen
+function goSearch() {
+  render();
+  searchInput.blur(); // closes the phone keyboard
+  const section = document.getElementById('resources');
+  const header = document.querySelector('header');
+  section.style.scrollMarginTop = (header ? header.offsetHeight : 0) + 'px';
+  section.scrollIntoView({ behavior: 'smooth', block: 'start' });
+}
+
 // ===== Render =====
 function render() {
   const query = searchInput.value.toLowerCase().trim();
