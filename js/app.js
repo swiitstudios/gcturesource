@@ -463,25 +463,40 @@ function viewFile(id) {
   box.setAttribute('aria-modal', 'true');
   box.style.cssText = 'position:fixed;inset:0;z-index:10000;background:#1f2430;display:flex;flex-direction:column';
   box.innerHTML = `
-    <div style="display:flex;gap:8px;align-items:center;padding:10px;color:#fff">
+    <div data-bar style="display:flex;gap:8px;align-items:center;padding:10px;color:#fff">
       <button type="button" class="btn btn-light" data-close>Close</button>
       <span style="flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(r.course_code)} - ${esc(r.course_title)}</span>
+      <button type="button" class="btn btn-light" data-hide>Hide</button>
       <button type="button" class="btn" data-download>Download</button>
     </div>
+    <button type="button" data-show aria-label="Show Close and Download buttons" style="display:none;position:absolute;top:8px;right:8px;z-index:1;border:0;border-radius:20px;padding:8px 14px;background:rgba(0,0,0,.55);color:#fff">Menu</button>
     <div data-body style="flex:1;overflow:auto;-webkit-overflow-scrolling:touch;text-align:center;color:#fff"></div>`;
 
   box.querySelector('[data-close]').onclick = () => history.back();
   box.querySelector('[data-download]').onclick = () => download(id);
+  // Full screen for the file: hidden by hand, or automatically when a phone is turned sideways
+  const setBar = show => {
+    box.querySelector('[data-bar]').style.display = show ? 'flex' : 'none';
+    box.querySelector('[data-show]').style.display = show ? 'none' : 'block';
+  };
+  box.querySelector('[data-hide]').onclick = () => setBar(false);
+  box.querySelector('[data-show]').onclick = () => setBar(true);
+  const sideways = window.matchMedia('(orientation: landscape) and (max-height: 500px)');
+  const turned = () => setBar(!sideways.matches);
+  sideways.addEventListener('change', turned);
+  turned();
   document.body.appendChild(box);
   document.body.style.overflow = 'hidden';
-  viewer = { box };
+  viewer = { box, stop: () => sideways.removeEventListener('change', turned) };
   history.pushState({ viewer: true }, ''); // phone Back button closes the viewer
 
   const body = box.querySelector('[data-body]');
   const url = fileUrl(r.file_path);
   const ext = getExt(r.file_path);
   if (ext === 'ppt' || ext === 'pptx') {
-    body.innerHTML = `<iframe title="Slides" style="width:100%;height:100%;border:0" src="https://view.officeapps.live.com/op/embed.aspx?src=${encodeURIComponent(url)}"></iframe>`;
+    // Drawn 1.5x bigger, then shrunk to fit, so the slides come out sharper
+    body.style.overflow = 'hidden';
+    body.innerHTML = `<iframe title="Slides" allowfullscreen style="display:block;width:150%;height:150%;border:0;transform:scale(.6667);transform-origin:0 0" src="https://view.officeapps.live.com/op/embed.aspx?src=${encodeURIComponent(url)}"></iframe>`;
   } else if (ext === 'pdf') {
     showPdf(url, body, viewer);
   } else {
@@ -546,6 +561,7 @@ function removeViewer() {
   if (!viewer) return;
   if (viewer.watcher) viewer.watcher.disconnect();
   if (viewer.task) viewer.task.destroy();
+  viewer.stop();
   viewer.box.remove();
   viewer = null;
   document.body.style.overflow = '';
