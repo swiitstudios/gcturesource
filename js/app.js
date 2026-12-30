@@ -445,7 +445,10 @@ function reportFile(id) {
   if (r && window.openReport) window.openReport(id, r.course_code + ' - ' + r.course_title);
 }
 
-// ===== View (opens file in a new tab, no download count) =====
+// ===== View (opens inside the site, so the address bar stays on gcturesource.com) =====
+const PDFJS = 'https://cdn.jsdelivr.net/npm/pdfjs-dist@4.10.38/';
+let viewer = null;
+
 function viewFile(id) {
   const r = allResources.find(item => item.id === id);
   if (!r || !r.file_path) {
@@ -453,15 +456,102 @@ function viewFile(id) {
     return;
   }
   track('view_file', { resource_id: id });
+  removeViewer();
+
+  const box = document.createElement('div');
+  box.setAttribute('role', 'dialog');
+  box.setAttribute('aria-modal', 'true');
+  box.style.cssText = 'position:fixed;inset:0;z-index:10000;background:#1f2430;display:flex;flex-direction:column';
+  box.innerHTML = `
+    <div style="display:flex;gap:8px;align-items:center;padding:10px;color:#fff">
+      <button type="button" class="btn btn-light" data-close>Close</button>
+      <span style="flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(r.course_code)} - ${esc(r.course_title)}</span>
+      <button type="button" class="btn" data-download>Download</button>
+    </div>
+    <div data-body style="flex:1;overflow:auto;-webkit-overflow-scrolling:touch;text-align:center;color:#fff"></div>`;
+
+  box.querySelector('[data-close]').onclick = () => history.back();
+  box.querySelector('[data-download]').onclick = () => download(id);
+  document.body.appendChild(box);
+  document.body.style.overflow = 'hidden';
+  viewer = { box };
+  history.pushState({ viewer: true }, ''); // phone Back button closes the viewer
+
+  const body = box.querySelector('[data-body]');
   const url = fileUrl(r.file_path);
   const ext = getExt(r.file_path);
   if (ext === 'ppt' || ext === 'pptx') {
-    // Browsers can't show PowerPoint files, so use Microsoft's online viewer
-    window.open('https://view.officeapps.live.com/op/view.aspx?src=' + encodeURIComponent(url), '_blank');
+    body.innerHTML = `<iframe title="Slides" style="width:100%;height:100%;border:0" src="https://view.officeapps.live.com/op/embed.aspx?src=${encodeURIComponent(url)}"></iframe>`;
+  } else if (ext === 'pdf') {
+    showPdf(url, body, viewer);
   } else {
-    window.open(url, '_blank');
+    body.innerHTML = `<img alt="" src="${url}" style="max-width:100%">`;
   }
 }
+
+async function showPdf(url, body, mine) {
+  body.textContent = 'Loading...';
+  try {
+    const pdfjs = await import(PDFJS + 'legacy/build/pdf.min.mjs');
+    pdfjs.GlobalWorkerOptions.workerSrc = PDFJS + 'legacy/build/pdf.worker.min.mjs';
+    const task = pdfjs.getDocument({
+      url,
+      isEvalSupported: false, // students upload these files
+      cMapUrl: PDFJS + 'cmaps/',
+      cMapPacked: true,
+      standardFontDataUrl: PDFJS + 'standard_fonts/'
+    });
+    mine.task = task;
+    const pdf = await task.promise;
+    if (viewer !== mine) return;
+    body.textContent = '';
+
+    const first = (await pdf.getPage(1)).getViewport({ scale: 1 });
+    const width = Math.min(body.clientWidth - 16, 900);
+
+    // Draw only the pages near the screen, so big slides don't crash phones
+    mine.watcher = new IntersectionObserver(entries => {
+      entries.forEach(async e => {
+        const holder = e.target;
+        if (!e.isIntersecting) { holder.textContent = ''; return; }
+        const page = await pdf.getPage(Number(holder.dataset.page));
+        if (viewer !== mine) return;
+        const base = page.getViewport({ scale: 1 });
+        const view = page.getViewport({ scale: width / base.width });
+        const sharp = Math.min(window.devicePixelRatio || 1, 2);
+        const canvas = document.createElement('canvas');
+        canvas.width = Math.floor(view.width * sharp);
+        canvas.height = Math.floor(view.height * sharp);
+        canvas.style.width = '100%';
+        holder.style.aspectRatio = `${base.width} / ${base.height}`;
+        holder.replaceChildren(canvas);
+        page.render({ canvasContext: canvas.getContext('2d'), viewport: view, transform: [sharp, 0, 0, sharp, 0, 0] });
+      });
+    }, { root: body, rootMargin: '600px 0px' });
+
+    for (let n = 1; n <= pdf.numPages; n++) {
+      const holder = document.createElement('div');
+      holder.dataset.page = n;
+      holder.style.cssText = `width:${width}px;aspect-ratio:${first.width} / ${first.height};margin:8px auto;background:#fff`;
+      body.appendChild(holder);
+      mine.watcher.observe(holder);
+    }
+  } catch (err) {
+    console.error(err);
+    if (viewer === mine) body.textContent = 'Could not open this file. Tap Download instead.';
+  }
+}
+
+function removeViewer() {
+  if (!viewer) return;
+  if (viewer.watcher) viewer.watcher.disconnect();
+  if (viewer.task) viewer.task.destroy();
+  viewer.box.remove();
+  viewer = null;
+  document.body.style.overflow = '';
+}
+
+window.addEventListener('popstate', removeViewer);
 
 // ===== Download (increments count & forces a real download) =====
 async function download(id) {
