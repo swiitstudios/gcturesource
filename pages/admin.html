@@ -1370,6 +1370,25 @@
 
         init();
     </script>
+<script>
+// Unapproved files need the admin's sign-in, so open file links with it
+document.addEventListener('click', async function (e) {
+    const link = e.target.closest('a[href^="' + FILES_URL + '/f/"]');
+    if (!link) return;
+    e.preventDefault();
+    const win = window.open('', '_blank');
+    if (!win) { toast('Allow pop-ups to preview.'); return; }
+    try {
+        const res = await fetch(link.href, { headers: await authHeader() });
+        if (!res.ok) throw new Error('status ' + res.status);
+        win.location = URL.createObjectURL(await res.blob());
+    } catch (err) {
+        console.error(err);
+        win.close();
+        toast('Could not open the file.');
+    }
+});
+</script>
 </body>
 
 </html>
