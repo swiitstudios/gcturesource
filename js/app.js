@@ -74,25 +74,70 @@ function timeAgo(dateString) {
 }
 
 // ===== Load data from the database =====
+// Fast loading: the last answer is remembered on this device and shown at once,
+// then the database is asked again in the background and the page quietly updates.
+const CACHE_KEY = 'gcru_cache_v1_' + PAGE_KIND;
+
+function readCache() {
+  try {
+    const c = JSON.parse(localStorage.getItem(CACHE_KEY) || 'null');
+    if (c && Array.isArray(c.departments) && Array.isArray(c.resources) && c.departments.length) return c;
+  } catch (e) { /* no cache, that is fine */ }
+  return null;
+}
+
+function writeCache(depts, resources) {
+  try { localStorage.setItem(CACHE_KEY, JSON.stringify({ t: Date.now(), departments: depts, resources: resources })); }
+  catch (e) { /* storage full or blocked: skip */ }
+}
+
+const SKELETON_CARDS = '<article class="resource-card skeleton-card"><div class="skel skel-line short"></div><div class="skel skel-line"></div><div class="skel skel-line med"></div></article>'.repeat(3);
+
 async function loadData() {
-  grid.innerHTML = '<p class="empty" style="display:block">Loading...</p>';
+  const cached = readCache();
+  let shownFromCache = false;
 
-  const deptRes = await db.from('departments').select('id, name, faculty').order('id');
-  if (deptRes.error) { showError(deptRes.error); return; }
+  if (cached) {
+    // Show the remembered list straight away
+    departments = cached.departments;
+    allResources = cached.resources;
+    buildDepartments();
+    buildYearFilter();
+    render();
+    shownFromCache = true;
+  } else {
+    grid.innerHTML = SKELETON_CARDS;
+  }
+
+  // Ask the database for the latest (in the background if we already showed something).
+  // Both questions are sent at the same time, so the wait is one trip, not two.
+  const [deptRes, resRes] = await Promise.all([
+    db.from('departments').select('id, name, faculty').order('id'),
+    db
+      .from('resources')
+      .select('id, course_code, course_title, level, file_path, file_size, created_at, kind, exam_year, semester, exam_type, departments(name)')
+      .eq('approved', true)
+      .eq('kind', PAGE_KIND)
+      .order('created_at', { ascending: false })
+  ]);
+
+  if (deptRes.error || resRes.error) {
+    if (!shownFromCache) showError(deptRes.error || resRes.error);
+    return;
+  }
+
+  const deptsChanged = JSON.stringify(deptRes.data) !== JSON.stringify(departments);
+  const resChanged = JSON.stringify(resRes.data) !== JSON.stringify(allResources);
   departments = deptRes.data;
-  buildDepartments();
-
-  const resRes = await db
-    .from('resources')
-    .select('id, course_code, course_title, level, file_path, file_size, created_at, kind, exam_year, semester, exam_type, departments(name)')
-    .eq('approved', true)
-    .eq('kind', PAGE_KIND)
-    .order('created_at', { ascending: false });
-
-  if (resRes.error) { showError(resRes.error); return; }
   allResources = resRes.data;
-  buildYearFilter();
-  render();
+  writeCache(departments, allResources);
+
+  // Only redraw what actually changed, so nothing jumps while someone is reading
+  if (!shownFromCache || deptsChanged) buildDepartments();
+  if (!shownFromCache || resChanged || deptsChanged) {
+    buildYearFilter();
+    render();
+  }
 }
 
 function showError(error) {
